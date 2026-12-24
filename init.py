@@ -4,6 +4,7 @@ from queue import Empty
 from pprint import pprint
 import os
 import threading
+import time
 from soco.events import event_listener
 import sonos
 import volume_knob
@@ -19,6 +20,7 @@ import atexit
 
 print('------------START SONOSC------------')
 print('cwd: ', os.getcwd())
+sonos.wait_for_device()
 print("Volume: ", sonos.get_volume())
 
 volume_events_timer = None
@@ -57,8 +59,24 @@ renderingControl = sonos.subscribe_volume()
 avTransport = sonos.subscribe_current_track()
 
 
+# A speaker that was switched off loses the event subscriptions. When it stops answering,
+# leave: systemd starts the service again and it waits for the speaker from the beginning.
+CHECK_INTERVAL = 30  # seconds
+MAX_FAILED_CHECKS = 3
+failed_checks = 0
+next_check = time.monotonic() + CHECK_INTERVAL
+
 # print out the events as they arise
 while True:
+    if time.monotonic() >= next_check:
+        failed_checks = 0 if sonos.is_reachable() else failed_checks + 1
+        next_check = time.monotonic() + CHECK_INTERVAL
+        if failed_checks >= MAX_FAILED_CHECKS:
+            print("Lost the speaker, restarting")
+            display.turn_off_display()
+            # Not sys.exit(): it would wait for the display timer and the subscription threads.
+            os._exit(1)
+
     try:
         event = renderingControl.events.get(timeout=0.5)
         # pprint(event.variables)

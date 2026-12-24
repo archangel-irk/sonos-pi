@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import time
 import urllib.request
 from urllib.parse import urlparse
 from urllib.parse import parse_qs
@@ -11,7 +12,10 @@ import display
 # print(device.set_relative_volume(-5))
 # print(device.get_current_track_info())
 
-device = soco.discovery.by_name("Sonos PC")
+SPEAKER_NAME = os.environ.get("SONOS_SPEAKER", "Sonos PC")
+DISCOVERY_INTERVAL = 15  # seconds between searches while the speaker is off
+
+device = None
 last_album_art_url = None
 cached_volume = None
 last_evented_volume = None
@@ -45,6 +49,36 @@ ignore_volume_events = False
 # elif playback_state == 'PLAYING':
 #    device.pause()
 # print(device.get_current_track_info())
+
+
+def wait_for_device():
+    """Block until the speaker is on the network, then remember it."""
+    global device
+    waiting = False
+    while True:
+        try:
+            device = soco.discovery.by_name(SPEAKER_NAME)
+        except Exception as error:
+            # The network can be down, or a speaker can disappear in the middle of a search.
+            print("Search failed: {!r}".format(error))
+            device = None
+        if device is not None:
+            print("Found '{}' at {}".format(SPEAKER_NAME, device.ip_address))
+            return
+        if not waiting:
+            print("'{}' is not on the network, waiting for it".format(SPEAKER_NAME))
+            display.turn_off_display()
+            waiting = True
+        time.sleep(DISCOVERY_INTERVAL)
+
+
+def is_reachable():
+    try:
+        get_volume()
+        return True
+    except Exception as error:
+        print("'{}' does not answer: {!r}".format(SPEAKER_NAME, error))
+        return False
 
 
 def subscribe_volume():
