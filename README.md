@@ -1,12 +1,15 @@
 # sonos-pi
 
-A volume knob with a round screen for one Sonos speaker, on a Raspberry Pi Zero 2 W.
+A volume knob with a round screen, on a Raspberry Pi Zero 2 W. It serves two sources: one Sonos
+speaker, and Spotify on a Windows PC.
 
+- What was started last is on the screen, and the knob changes the volume of what is on the screen.
 - The screen shows the cover, the volume and an icon of the source. It goes dark after five minutes
   of silence and stays on while music plays.
 - The light in the knob always shows the volume: red is silence, then green, cyan, blue, violet.
   It is bright while the knob is turned and dim the rest of the time.
-- The speaker may be switched off: the controller waits for it and finds it again by itself.
+- Either source may be switched off: the controller waits for it and finds it again by itself.
+- A new PC has to be allowed once: its name appears on the screen, turn the knob to the right.
 
 ## How the code is laid out
 
@@ -16,8 +19,13 @@ Start with `init.py`, it is short and names every part. Then take any file, each
 |---|---|---|
 | `init.py` | connects the parts | callbacks, a clean stop on SIGTERM |
 | `playback.py` | the record "what is playing" that the parts pass around | frozen dataclass |
+| `source.py` | what every source has in common | a base class |
 | `sonos.py` | finds the speaker, follows it, changes its volume | events with polling as a safety net, reconnecting |
-| `covers.py` | downloads a cover | a cache in memory |
+| `pc.py` | Spotify on the PC: waits for the program there, understands its messages | a small network protocol |
+| `link.py` | carries messages over one connection | sockets, a thread that writes so that nobody waits |
+| `pairing.py` | lets a new PC in when a person agrees at the knob | tokens and hashes |
+| `chooser.py` | decides which source is on the screen | rules without threads or hardware, easy to test |
+| `covers.py` | gets a cover ready for the screen | a cache in memory |
 | `picture.py` | draws one frame | Pillow, smooth edges, no hardware |
 | `display.py` | puts frames on the panel, turns it off | one thread owns the device, sending only what changed |
 | `volume_knob.py` | reads turns, sets the LEDs | interrupts, a lock around a shared bus |
@@ -28,8 +36,8 @@ Start with `init.py`, it is short and names every part. Then take any file, each
 Two things meet in one path when the knob is turned:
 
     volume_knob -> init.knob_turned -> knob_light.wake
-                                    -> sonos.change_volume -> init.speaker_changed -> display.show
-                                                                                   -> knob_light.show
+                                    -> sonos.change_volume -> init.source_changed -> display.show
+                                       (or pc.py)                                 -> knob_light.show
 
 ## Working on it
 

@@ -11,7 +11,7 @@ import types
 import unittest
 from unittest import mock
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+from helpers import wait_until
 
 from PIL import Image
 
@@ -38,15 +38,6 @@ class FakePanel(mock.MagicMock):
 sys.modules["st7789"] = types.SimpleNamespace(
     ST7789=lambda **settings: FakePanel(), BG_SPI_CS_FRONT=1, ST7789_DISPON=1, ST7789_DISPOFF=0)
 import display
-
-
-def wait_until(condition, seconds=3):
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if condition():
-            return True
-        time.sleep(0.005)
-    return False
 
 
 class Colors(unittest.TestCase):

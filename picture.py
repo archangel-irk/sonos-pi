@@ -35,6 +35,16 @@ def draw(cover, volume, source):
     return image
 
 
+def question(name):
+    """The screen while a new PC waits for permission, see pairing.py."""
+    image = Image.new("RGB", (SIZE, SIZE))
+    canvas = ImageDraw.Draw(image)
+    lines = ((62, 20, "New PC:"), (100, 24, name), (150, 18, "turn right: allow"), (176, 18, "turn left: refuse"))
+    for height, size, text in lines:
+        canvas.text((SIZE // 2, height), text, anchor="mm", font=ImageFont.load_default(size=size), fill=WHITE)
+    return image
+
+
 @functools.cache  # drawn once for each source
 def _icon(source):
     radius = 17

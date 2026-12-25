@@ -5,14 +5,12 @@ speaker what is true now. Every CHECK_EVERY seconds we ask even without an event
 heals itself. https://docs.python-soco.com
 """
 import queue
-import threading
 import time
-from dataclasses import replace
 
 import soco
 
 import covers
-from playback import Playback
+from source import Source
 
 soco.config.REQUEST_TIMEOUT = 5  # seconds, the default of 20 is a long time to hold a knob
 
@@ -25,13 +23,10 @@ GIVE_UP_AFTER = 3  # failed questions in a row: the speaker is gone
 KNOB_IS_RIGHT_FOR = 2  # seconds
 
 
-class SonosSpeaker:
+class SonosSpeaker(Source):
     def __init__(self, name, on_change):
-        """on_change(playback) must be quick: the knob waits for it."""
+        super().__init__(on_change)
         self.name = name
-        self._on_change = on_change
-        self._playback = Playback()
-        self._lock = threading.Lock()  # the knob's thread and run() both change the playback
         self._device = None            # None while the speaker is not there
         self._knob_is_right_until = 0.0
         self._said = None
@@ -110,13 +105,6 @@ class SonosSpeaker:
         if time.monotonic() < self._knob_is_right_until:
             return {}
         return {"volume": volume, "muted": muted}
-
-    def _update(self, **changes):
-        with self._lock:
-            playback = replace(self._playback, **changes)
-            if playback != self._playback:
-                self._playback = playback
-                self._on_change(playback)
 
     def _say(self, message):
         """The search repeats for hours, and the journal needs every message once."""

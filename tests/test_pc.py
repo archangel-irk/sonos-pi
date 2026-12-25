@@ -1,0 +1,167 @@
+"""The connection with the PC, over a real socket; the program on the PC is played by the test."""
+import base64
+import io
+import json
+import pathlib
+import socket
+import tempfile
+import threading
+import unittest
+from unittest import mock
+
+from helpers import wait_until
+
+from PIL import Image
+
+import covers
+import pairing
+import pc
+
+
+class FakeProgram:
+    def __init__(self, port):
+        self.socket = socket.create_connection(("127.0.0.1", port), timeout=3)
+        self.lines = self.socket.makefile("rb")
+
+    def send(self, **message):
+        self.socket.sendall(json.dumps(message).encode() + b"\n")
+
+    def read(self):
+        """The next message, None: the controller hung up."""
+        try:
+            line = self.lines.readline()
+        except ConnectionError:
+            return None
+        return json.loads(line) if line else None
+
+    def hello(self, token=None):
+        self.send(type="hello", name="TEST-PC", token=token)
+        return self.read()
+
+    def close(self):
+        self.lines.close()
+        self.socket.close()
+
+
+class Connection(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for patch in (mock.patch.object(pairing, "_file", pathlib.Path(folder.name) / "pcs.json"),
+                      mock.patch.object(pairing, "TOO_EARLY", 0),
+                      mock.patch("builtins.print")):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.pairing = pairing.Pairing(on_question=lambda: None)
+        self.seen, self.picked = [], []
+        self.source = pc.PcSource(self.pairing, self.seen.append, self.picked.append)
+        threading.Thread(target=self.source.run, args=(0,), daemon=True).start()
+        self.assertTrue(wait_until(lambda: hasattr(self.source, "port")))
+
+    def connect(self):
+        program = FakeProgram(self.source.port)
+        self.addCleanup(program.close)
+        return program
+
+    def paired(self):
+        program = self.connect()
+        self.assertEqual(program.hello(self.pairing._new_token("TEST-PC"))["type"], "welcome")
+        return program
+
+    def answer(self, steps):
+        self.assertTrue(wait_until(lambda: self.pairing.asking == "TEST-PC"))
+        self.assertTrue(self.pairing.answer(steps))
+
+    def test_new_pc_gets_a_token_that_works_after_a_restart(self):
+        program = self.connect()
+        self.assertEqual(program.hello()["type"], "waiting")
+        self.answer(+1)
+        token = program.read()["token"]
+        self.assertTrue(pairing.Pairing(on_question=None).knows(token))
+        self.assertNotIn(token, pairing._file.read_text())
+        self.assertEqual(self.connect().hello(token), {"type": "welcome", "token": None})
+        self.assertFalse(self.pairing.answer(1), "the knob is for the volume again")
+
+    def test_refused_by_the_knob(self):
+        program = self.connect()
+        program.hello("a wrong token")
+        self.answer(-1)
+        self.assertEqual(program.read()["type"], "refused")
+        self.assertIsNone(program.read())
+        self.assertEqual(self.seen, [])
+
+    def test_nobody_answers(self):
+        with mock.patch.object(pairing, "WAIT_FOR_ANSWER", 0.1):
+            program = self.connect()
+            program.hello()
+            self.assertEqual(program.read()["type"], "refused")
+
+    def test_turn_that_came_too_early_is_not_an_answer(self):
+        with mock.patch.object(pairing, "TOO_EARLY", 60):
+            self.connect().hello()
+            self.answer(+1)
+            self.assertEqual(self.pairing.asking, "TEST-PC")
+
+    def test_state_and_knob(self):
+        program = self.paired()
+        program.send(type="state", running=True, playing=True, volume=40, muted=False)
+        self.assertTrue(wait_until(lambda: self.seen))
+        now = self.seen[-1]
+        self.assertEqual((now.online, now.playing, now.volume, now.muted), (True, True, 40, False))
+        self.source.change_volume(-3)
+        self.assertEqual(program.read(), {"type": "volume", "steps": -3})
+        program.close()
+        self.assertTrue(wait_until(lambda: not self.seen[-1].online))
+        self.assertEqual(self.seen[-1].volume, 40)
+
+    def test_screen_and_choice(self):
+        self.source.tell_screen("sonos", False, ["sonos"])
+        program = self.paired()
+        self.assertEqual(program.read(), {"type": "screen", "source": "sonos", "manual": False, "online": ["sonos"]})
+        program.send(type="show", source="pc")
+        self.assertTrue(wait_until(lambda: self.picked == ["pc"]))
+
+    def test_cover(self):
+        picture = Image.new("RGBA", (300, 300), (0, 0, 0, 0))
+        picture.paste((200, 30, 30, 255), (33, 0, 267, 234))
+        file = io.BytesIO()
+        picture.save(file, "PNG")
+        self.paired().send(type="cover", image=base64.b64encode(file.getvalue()).decode())
+        self.assertTrue(wait_until(lambda: self.seen))
+        cover = self.seen[-1].cover
+        self.assertEqual((cover.size, cover.mode), ((240, 240), "RGB"))
+        for corner in ((0, 0), (239, 239)):
+            self.assertEqual(cover.getpixel(corner), (200, 30, 30), "the frame is cut off")
+
+    def test_picture_without_a_frame_is_not_cut(self):
+        file = io.BytesIO()
+        Image.linear_gradient("L").rotate(90).resize((300, 300)).convert("RGB").save(file, "PNG")
+        cover = covers.from_spotify(file.getvalue())
+        darkest, brightest = sorted((cover.getpixel((0, 100))[0], cover.getpixel((239, 100))[0]))
+        self.assertTrue(darkest < 5 and brightest > 250)
+        self.assertIsNone(covers.from_spotify(b"not a picture"))
+
+    def test_nonsense_ends_only_its_own_connection(self):
+        good = self.paired()
+        for nonsense in (b"GET / HTTP/1.1\r\n\r\n", b"[1]\n", b'{"type": "state"}\n', b"x" * 5000 + b"\n"):
+            bad = self.connect()
+            bad.socket.sendall(nonsense)
+            self.assertIsNone(bad.read(), nonsense)
+        good.send(type="ping")
+        self.assertEqual(good.read(), {"type": "pong"})
+
+    def test_slow_stranger_is_dropped(self):
+        with mock.patch.object(pc, "HELLO_WITHIN", 0.1):
+            stranger = self.connect()
+            stranger.socket.sendall(b"{")
+            self.assertIsNone(stranger.read())
+
+    def test_newest_connection_wins(self):
+        old, new = self.paired(), self.paired()
+        self.assertIsNone(old.read())
+        new.send(type="state", running=True, playing=False, volume=None, muted=False)
+        self.assertTrue(wait_until(lambda: self.seen and self.seen[-1].online))
+
+
+if __name__ == "__main__":
+    unittest.main()
