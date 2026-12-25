@@ -41,6 +41,7 @@ if ! cmp -s sonosd.service /etc/systemd/system/sonosd.service; then
   sudo systemctl daemon-reload
   echo "Unit updated"
 fi
+sudo systemctl enable -q sonosd
 sudo systemctl restart sonosd
 sleep 15
 systemctl is-active sonosd
