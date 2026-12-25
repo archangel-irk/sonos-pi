@@ -42,6 +42,9 @@ pub enum FromController {
         source: Source,
         manual: bool,
         online: Vec<Source>,
+        /// The name of the Sonos speaker, as in the Sonos app.
+        #[serde(default)]
+        speaker: String,
     },
     Pong,
     /// A controller that is newer than this program may know more messages.

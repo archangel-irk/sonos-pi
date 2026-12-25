@@ -141,7 +141,9 @@ fn receive(mut lines: BufReader<TcpStream>, tray: &Tray, spotify: &Sender<Comman
             FromController::Volume { steps } => {
                 let _ = spotify.send(Command::Volume(steps));
             }
-            FromController::Screen { source, manual, online } => tray.screen(source, manual, &online),
+            FromController::Screen { source, manual, online, speaker } => {
+                tray.screen(source, manual, &online, &speaker);
+            }
             _ => {}
         }
     }

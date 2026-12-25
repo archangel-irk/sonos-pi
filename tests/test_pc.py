@@ -115,15 +115,15 @@ class Connection(unittest.TestCase):
         self.assertEqual(self.seen[-1].volume, 40)
 
     def test_screen_and_choice(self):
-        screen = {"type": "screen", "source": "sonos", "manual": False, "online": ["sonos"]}
-        self.source.tell_screen("sonos", False, ["sonos"])
+        screen = {"type": "screen", "source": "sonos", "manual": False, "online": ["sonos"], "speaker": "Test"}
+        self.source.tell_screen(source="sonos", manual=False, online=["sonos"], speaker="Test")
         program = self.paired()
         self.assertEqual(program.read(), screen)
-        self.source.tell_screen("sonos", False, ["sonos"])  # no news, no message
+        self.source.tell_screen(source="sonos", manual=False, online=["sonos"], speaker="Test")  # no news, no message
         program.send(type="show", source="pc")
         self.assertEqual(program.read(), screen, "the choice changed nothing, but it is answered")
         self.assertEqual(self.picked, ["pc"])
-        self.source.tell_screen("pc", True, ["pc"])
+        self.source.tell_screen(source="pc", manual=True, online=["pc"], speaker="Test")
         self.assertEqual(program.read()["source"], "pc")
 
     def test_cover(self):

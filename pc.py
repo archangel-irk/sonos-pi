@@ -8,7 +8,7 @@ of Windows, and a PC that is switched off is simply a connection that is not the
     state  running, playing, volume, muted                 waiting          ask a person at the knob
     cover  image              base64 or null               refused
     show   source             "auto", "pc" or "sonos"      volume   steps   the knob was turned
-    log    text               for our journal              screen   source, manual, online
+    log    text               for our journal              screen   source, manual, online, speaker
     ping                      every ten seconds            pong
 """
 import base64
@@ -61,9 +61,8 @@ class PcSource(Source):
         if link is not None:
             link.send(type="volume", steps=steps)
 
-    def tell_screen(self, source, manual, online):
+    def tell_screen(self, **screen):
         """What is on our screen, so that the program can show the same."""
-        screen = {"source": source, "manual": manual, "online": online}
         with self._screen_lock:
             if screen == self._screen:
                 return  # called for every step of the knob, and it is news only sometimes

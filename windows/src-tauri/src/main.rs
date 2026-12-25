@@ -40,7 +40,7 @@ fn main() {
 
             let tray = tray::Tray::new(app, to_controller.clone(), connect_now)?;
             update::start(app.handle().clone(), tray.clone(), to_controller.clone());
-            spotify::start(commands, to_spotify.clone(), to_controller);
+            spotify::start(commands, to_controller);
             link::start(app.handle().clone(), tray, outbox, to_spotify, asked_to_connect);
             Ok(())
         })

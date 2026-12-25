@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use tauri::AppHandle;
 use tauri_plugin_updater::{Result, UpdaterExt};
+use windows::Win32::System::SystemInformation::GetLocalTime;
 
 use crate::messages::ToController;
 use crate::tray::Tray;
@@ -29,13 +30,12 @@ pub fn check_now(app: AppHandle, tray: Tray, log: SyncSender<ToController>) {
 }
 
 fn check(app: &AppHandle, tray: &Tray, log: &SyncSender<ToController>) {
-    let version = &app.package_info().version;
-    tray.set_update("Checking for a new version");
+    tray.set_update("checking for a new one", true);
     // The updater is written with `async`; a thread that has nothing else to do can simply wait.
     match tauri::async_runtime::block_on(install_newer(app, tray)) {
-        Ok(()) => tray.set_update(&format!("Version {version}, the latest. Check again")),
+        Ok(()) => tray.set_update(&format!("the latest, checked at {}", clock()), false),
         Err(error) => {
-            tray.set_update(&format!("Version {version}, the check failed. Try again"));
+            tray.set_update(&format!("the check at {} failed", clock()), false);
             let _ = log.try_send(ToController::Log { text: format!("Update: {error}") });
         }
     }
@@ -44,9 +44,26 @@ fn check(app: &AppHandle, tray: &Tray, log: &SyncSender<ToController>) {
 /// When there is a newer version this does not return: the installer ends the program, replaces it
 /// and starts it again.
 async fn install_newer(app: &AppHandle, tray: &Tray) -> Result<()> {
-    if let Some(update) = app.updater()?.check().await? {
-        tray.set_update(&format!("Installing version {}", update.version));
-        update.download_and_install(|_, _| {}, || {}).await?;
-    }
-    Ok(())
+    let Some(update) = app.updater()?.check().await? else {
+        return Ok(());
+    };
+    let new = update.version.clone();
+    let mut loaded = 0;
+    let mut told = 0;
+    let on_piece = |length: usize, whole: Option<u64>| {
+        loaded += length as u64;
+        let percent = loaded * 100 / whole.unwrap_or(u64::MAX).max(1);
+        if percent > told {
+            told = percent; // the pieces are small, the menu needs only the whole percents
+            tray.set_update(&format!("downloading {new}, {percent} %"), true);
+        }
+    };
+    update.download_and_install(on_piece, || tray.set_update(&format!("installing {new}"), true)).await
+}
+
+/// The time of day, "21:05".
+fn clock() -> String {
+    // SAFETY: Windows only fills in a structure and returns it.
+    let now = unsafe { GetLocalTime() };
+    format!("{:02}:{:02}", now.wHour, now.wMinute)
 }

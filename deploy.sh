@@ -43,7 +43,7 @@ if ! cmp -s sonosd.service /etc/systemd/system/sonosd.service; then
 fi
 sudo systemctl enable -q sonosd
 sudo systemctl restart sonosd
-sleep 15
+sleep 5
 systemctl is-active sonosd
 journalctl -u sonosd -n 8 --no-pager -o cat
 PI

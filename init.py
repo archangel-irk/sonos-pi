@@ -66,7 +66,8 @@ def refresh():
         display.show(playback.cover, playback.volume, chooser.shown, stay_on=playback.playing)
     else:
         display.turn_off()  # the light stays: it shows the last volume
-    sources["pc"].tell_screen(chooser.shown, chooser.manual, chooser.online)
+    sources["pc"].tell_screen(source=chooser.shown, manual=chooser.manual, online=chooser.online,
+                              speaker=SPEAKER_NAME)
 
 
 pairing = Pairing(on_question=question_changed)

@@ -1,16 +1,15 @@
 //! Follows the cover through a change of the track.
 //!
-//! Spotify gives Windows the title first and the picture a moment later, and it does not always say
-//! that the picture is there. So after every change we look at it again and again for a while, and
-//! report it each time it is another one. The next track of the same album has the same picture, so
-//! "nothing new" is a normal end too.
+//! The picture can come a moment after the title. So after every change of the title we look at it
+//! again and again for a while, and report it each time it is another one. The next track of the
+//! same album has the same picture, so "nothing new" is a normal end too.
 
 use std::sync::mpsc::SyncSender;
 use std::time::{Duration, Instant};
 
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 
-use crate::media::Media;
+use crate::media::Spotify;
 use crate::messages::ToController;
 
 const LOOK_EVERY: Duration = Duration::from_millis(100);
@@ -42,11 +41,6 @@ impl Cover {
         }
     }
 
-    /// Windows says that something about the track is different, maybe the picture.
-    pub fn may_change(&mut self) {
-        self.look_until = Instant::now() + LOOK_FOR;
-    }
-
     /// The controller has to get it once more.
     pub fn report_again(&mut self) {
         self.is_reported = false;
@@ -57,19 +51,31 @@ impl Cover {
         (Instant::now() < self.look_until).then_some(LOOK_EVERY)
     }
 
-    pub fn look(&mut self, media: &Media, controller: &SyncSender<ToController>) {
+    /// `None`: Spotify is closed. The cover stays, the controller does not show it then.
+    pub fn look(&mut self, spotify: Option<&Spotify>, controller: &SyncSender<ToController>) {
+        if let Some(spotify) = spotify {
+            self.compare(spotify, controller);
+        }
+        if !self.is_reported {
+            let image = self.file.as_ref().map(|file| BASE64.encode(file));
+            // When the outbox is full, the next look tries again.
+            self.is_reported = controller.try_send(ToController::Cover { image }).is_ok();
+        }
+    }
+
+    fn compare(&mut self, spotify: &Spotify, controller: &SyncSender<ToController>) {
         let now = Instant::now();
         // An error is no answer: this is not the last look.
-        if let Ok(track) = media.track()
+        if let Ok(track) = spotify.track()
             && track != self.track
         {
             self.track = track;
             self.changed_at = now;
-            self.may_change();
+            self.look_until = now + LOOK_FOR;
         }
 
         if now < self.look_until
-            && let Ok(found) = media.cover()
+            && let Ok(found) = spotify.cover()
         {
             let waited = self.changed_at.elapsed();
             if found != self.file && (found.is_some() || waited > NO_PICTURE_AFTER) {
@@ -83,12 +89,6 @@ impl Cover {
                 self.file = found;
                 self.is_reported = false;
             }
-        }
-
-        if !self.is_reported {
-            let image = self.file.as_ref().map(|file| BASE64.encode(file));
-            // When the outbox is full, the next look tries again.
-            self.is_reported = controller.try_send(ToController::Cover { image }).is_ok();
         }
     }
 }
