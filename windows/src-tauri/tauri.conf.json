@@ -2,8 +2,17 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Sonosc",
   "identifier": "io.github.archangel-irk.sonosc",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
   "app": {
-    "windows": []
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'"
+    }
   },
   "bundle": {
     "active": true,
@@ -22,7 +31,7 @@
         "https://raw.githubusercontent.com/archangel-irk/sonos-pi/main/windows/latest.json"
       ],
       "windows": {
-        "installMode": "quiet"
+        "installMode": "passive"
       },
       "requireSignedVersion": true
     }

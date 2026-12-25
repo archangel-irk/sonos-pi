@@ -1,0 +1,50 @@
+.savers {
+  display: grid;
+  /* As many as fit side by side, the rest in the next line. */
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: 12px 0;
+  margin: 0 -6px 12px;
+}
+
+.saver {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  color: var(--text-2);
+  font: var(--caption);
+  text-align: center;
+  transition: color 120ms;
+
+  > span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &:hover,
+  &:has(:checked) {
+    color: var(--text);
+  }
+
+  &:has(:checked) .saver-preview {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  &:has(:focus-visible) .saver-preview {
+    outline: 2px solid var(--focus);
+    outline-offset: 3px;
+  }
+
+  &:hover:not(:has(:checked)) .saver-preview { outline: 2px solid #ffffff40; }
+}
+
+.saver-options {
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  /* Above the line is what belongs to the chosen saver, below it what is true for all of them. */
+  border-bottom: 1px solid var(--line);
+  animation: appear 250ms backwards;
+}

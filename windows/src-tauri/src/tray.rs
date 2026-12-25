@@ -1,138 +1,221 @@
 //! The icon next to the clock and its menu.
-
-use std::sync::mpsc::{Sender, SyncSender};
+//!
+//! The menu has no memory of its own: `Look` says how it looks for a `View`, and `draw` puts that
+//! on the screen. A click only passes the wish on, the answer comes back as another `View`.
 
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
-use tauri::tray::{TrayIcon, TrayIconBuilder};
-use tauri::{App, AppHandle, Wry, include_image};
-use tauri_plugin_autostart::ManagerExt;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tauri::{App, AppHandle, Manager, Wry, include_image};
 
-use crate::messages::{Source, ToController};
-use crate::update;
+use crate::messages::Source;
+use crate::view::{Link, Ui, Update, View};
+use crate::{commands, window};
+
+const ID: &str = "main";
 
 /// The sources of music and their names inside the program.
 const SOURCES: [(Source, &str); 3] = [(Source::Auto, "auto"), (Source::Pc, "pc"), (Source::Sonos, "sonos")];
 
-/// Cloning it is cheap: all copies are about the same icon.
-#[derive(Clone)]
 pub struct Tray {
     icon: TrayIcon,
     /// One line for two things: the state of the connection, and a click to connect when it is lost.
     link: MenuItem<Wry>,
-    sources: Vec<(Source, CheckMenuItem<Wry>)>,
+    sources: Vec<CheckMenuItem<Wry>>,
+    autostart: CheckMenuItem<Wry>,
     version: MenuItem<Wry>,
     update: MenuItem<Wry>,
+    drawn: Option<Look>,
 }
 
 impl Tray {
-    pub fn new(
-        app: &App,
-        controller: SyncSender<ToController>,
-        connect_now: Sender<()>,
-    ) -> tauri::Result<Self> {
+    /// Without texts: the first `draw` comes at once.
+    pub fn new(app: &App) -> tauri::Result<Self> {
         let nothing = None::<&str>; // no keyboard shortcut
-        let link = MenuItem::with_id(app, "connect", "Looking for the controller", false, nothing)?;
-
+        let open = MenuItem::with_id(app, "open", "Open Sonosc", true, nothing)?;
+        let link = MenuItem::with_id(app, "connect", "", false, nothing)?;
         let shows = MenuItem::with_id(app, "shows", "Controller shows:", false, nothing)?;
         let mut sources = Vec::new();
-        for (source, id) in SOURCES {
-            let text = text_of(source, "Sonos", true);
-            sources.push((source, CheckMenuItem::with_id(app, id, text, false, false, nothing)?));
+        for (_, id) in SOURCES {
+            sources.push(CheckMenuItem::with_id(app, id, "", false, false, nothing)?);
         }
-
-        let with_windows = app.autolaunch().is_enabled().unwrap_or(false);
-        let autostart =
-            CheckMenuItem::with_id(app, "autostart", "Start with Windows", true, with_windows, nothing)?;
+        let autostart = CheckMenuItem::with_id(app, "autostart", "Start with Windows", true, false, nothing)?;
         let version = MenuItem::with_id(app, "version", "", false, nothing)?;
-        let update = MenuItem::with_id(app, "update", "Check for updates", true, nothing)?;
+        let update = MenuItem::with_id(app, "update", "", true, nothing)?;
         let quit = MenuItem::with_id(app, "quit", "Quit", true, nothing)?;
 
         let line = || PredefinedMenuItem::separator(app);
-        let menu = Menu::with_items(app, &[&link, &line()?, &shows])?;
-        for (_, item) in &sources {
+        let menu = Menu::with_items(app, &[&open, &line()?, &link, &line()?, &shows])?;
+        for item in &sources {
             menu.append(item)?;
         }
         menu.append_items(&[&line()?, &autostart, &line()?, &version, &update, &line()?, &quit])?;
 
-        let icon = TrayIconBuilder::with_id("main")
+        // Windows ticks an item when it is clicked. Take that back: a tick says what is true, and
+        // that is known only when the answer comes, or when the `View` stays as it is.
+        let mut with_tick = sources.clone();
+        with_tick.push(autostart.clone());
+
+        let icon = TrayIconBuilder::with_id(ID)
             .icon(include_image!("icons/tray-off.png"))
             .tooltip("Sonosc")
             .menu(&menu)
-            .show_menu_on_left_click(true)
-            .build(app)?;
-
-        let tray = Tray { icon, link, sources, version, update };
-        let for_clicks = tray.clone();
-        tray.icon.on_menu_event(move |app, event| match event.id.as_ref() {
-            "connect" => {
-                let _ = connect_now.send(());
-            }
-            "autostart" => switch_autostart(app, &autostart),
-            "update" => update::check_now(app.clone(), for_clicks.clone(), controller.clone()),
-            "quit" => app.exit(0),
-            id => {
-                if let Some((source, _)) = SOURCES.iter().find(|(_, name)| *name == id) {
-                    let _ = controller.try_send(ToController::Show { source: *source });
+            .show_menu_on_left_click(false)
+            .on_menu_event(move |app, event| {
+                if let Some(item) = with_tick.iter().find(|item| *item.id() == event.id) {
+                    let _ = item.set_checked(!item.is_checked().unwrap_or(false));
                 }
+                clicked(app, event.id.as_ref());
+            })
+            .on_tray_icon_event(|icon, event| {
+                if let TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                } = event
+                {
+                    icon.app_handle().state::<window::Handle>().click();
+                }
+            })
+            .build(app)?;
+        Ok(Tray { icon, link, sources, autostart, version, update, drawn: None })
+    }
+
+    /// Only if something about the menu is new: the `View` also changes with every step of the
+    /// volume, and Windows would redraw the icon each time.
+    pub fn draw(&mut self, view: &View) {
+        let look = Look::of(view);
+        if self.drawn.as_ref() == Some(&look) {
+            return;
+        }
+        // An error means that the program is ending. There is nobody left to see the menu.
+        let _ = self.put_on_screen(&look);
+        self.drawn = Some(look);
+    }
+
+    fn put_on_screen(&self, look: &Look) -> tauri::Result<()> {
+        self.icon.set_icon(Some(if look.is_connected {
+            include_image!("icons/tray-on.png")
+        } else {
+            include_image!("icons/tray-off.png")
+        }))?;
+        self.icon.set_tooltip(Some(format!("Sonosc: {}", look.link)))?;
+        self.link.set_text(&look.link)?;
+        self.link.set_enabled(look.can_connect)?;
+        for (item, line) in self.sources.iter().zip(&look.sources) {
+            item.set_text(&line.text)?;
+            item.set_enabled(line.is_there)?;
+            item.set_checked(line.is_chosen)?;
+        }
+        self.autostart.set_checked(look.autostart)?;
+        self.version.set_text(&look.version)?;
+        self.update.set_text(&look.update)
+    }
+}
+
+/// An icon that is hidden comes back, one that is destroyed does not.
+pub fn set_visible(app: &AppHandle, visible: bool) {
+    if let Some(icon) = app.tray_by_id(ID) {
+        let _ = icon.set_visible(visible);
+    }
+}
+
+fn clicked(app: &AppHandle, id: &str) {
+    match id {
+        "open" => app.state::<window::Handle>().open(),
+        "connect" => commands::connect_now(app.state()),
+        "autostart" => {
+            let ui = app.state::<Ui>();
+            commands::set_autostart(!ui.view().autostart, app.clone(), ui);
+        }
+        "update" => {
+            // Windows closes the menu with every click, so what happens now is seen in the window.
+            app.state::<window::Handle>().open_updates();
+            // To install needs a click on the button there. A version that waits needs no new check.
+            if app.state::<Ui>().view().update.newer().is_none() {
+                commands::check_for_updates(app.state());
             }
-        });
-        Ok(tray)
-    }
-
-    pub fn connected(&self) {
-        self.set_link("Connected to the controller", false);
-        let _ = self.icon.set_icon(Some(include_image!("icons/tray-on.png")));
-    }
-
-    pub fn waiting_for_permission(&self) {
-        self.set_link("Turn the knob to the right to allow this PC", false);
-    }
-
-    pub fn not_connected(&self, why: &str) {
-        self.set_link(&format!("No controller ({why}). Connect now"), true);
-        let _ = self.icon.set_icon(Some(include_image!("icons/tray-off.png")));
-        for (_, item) in &self.sources {
-            let _ = item.set_enabled(false);
+        }
+        "quit" => app.exit(0),
+        _ => {
+            if let Some((source, _)) = SOURCES.iter().find(|(_, name)| *name == id) {
+                commands::show(*source, app.state());
+            }
         }
     }
+}
 
+/// Everything about the menu that can change.
+#[derive(PartialEq)]
+struct Look {
+    is_connected: bool,
+    link: String,
+    can_connect: bool,
+    /// In the order of `SOURCES`.
+    sources: [SourceLine; 3],
+    autostart: bool,
+    version: String,
+    update: String,
+}
+
+#[derive(PartialEq)]
+struct SourceLine {
+    text: String,
+    is_there: bool,
+    is_chosen: bool,
+}
+
+impl Look {
+    fn of(view: &View) -> Self {
+        let (link, can_connect) = match &view.link {
+            Link::Looking => ("Looking for the controller".into(), false),
+            Link::Permission => ("Turn the knob to the right to allow this PC".into(), false),
+            Link::Connected => ("Connected to the controller".into(), false),
+            Link::Refused => ("Not allowed by the controller. Connect now".into(), true),
+            // The window says why. Here a long line would make the menu wide, and Windows leaves it so.
+            Link::Lost { .. } => ("No controller. Connect now".into(), true),
+        };
+        let update = match &view.update {
+            Update::Idle => String::new(),
+            Update::Checking => ": looking for a newer one".into(),
+            Update::Latest { checked_at } => format!(": the latest, checked at {checked_at}"),
+            Update::Available { version, .. } => format!(": {version} is waiting"),
+            Update::Downloading { version, percent, .. } => format!(": downloading {version}, {percent} %"),
+            Update::Installing { version, .. } => format!(": installing {version}"),
+            Update::Failed { version: Some(version), .. } => format!(": {version} was not installed"),
+            Update::Failed { checked_at, .. } => format!(": the check at {checked_at} failed"),
+        };
+        Look {
+            is_connected: view.link == Link::Connected,
+            link,
+            can_connect,
+            sources: SOURCES.map(|(source, _)| SourceLine::of(source, view)),
+            autostart: view.autostart,
+            version: format!("Version {}{update}", view.version),
+            update: match view.update.newer() {
+                Some(version) => format!("Update to {version}"),
+                None => "Check for updates".into(),
+            },
+        }
+    }
+}
+
+impl SourceLine {
     /// The controller decides what is on its screen, the menu only repeats it.
-    pub fn screen(&self, shown: Source, manual: bool, online: &[Source], speaker: &str) {
-        let chosen = if manual { shown } else { Source::Auto };
-        for (source, item) in &self.sources {
-            let is_there = *source == Source::Auto || online.contains(source);
-            let _ = item.set_text(text_of(*source, speaker, is_there));
-            let _ = item.set_checked(*source == chosen);
-            let _ = item.set_enabled(is_there);
-        }
+    fn of(source: Source, view: &View) -> Self {
+        let screen = view.screen.as_ref();
+        let name = match source {
+            Source::Auto => "Auto (what was started last)",
+            Source::Pc => "Spotify on this PC",
+            Source::Sonos => screen
+                .map(|screen| screen.speaker.as_str())
+                .filter(|name| !name.is_empty())
+                .unwrap_or("Sonos"),
+        };
+        let is_there = screen.is_some_and(|screen| source == Source::Auto || screen.online.contains(&source));
+        let is_chosen =
+            screen.is_some_and(|screen| source == if screen.manual { screen.source } else { Source::Auto });
+        // Without a controller nobody knows what is off.
+        let text = if is_there || screen.is_none() { name.into() } else { format!("{name} (off)") };
+        SourceLine { text, is_there, is_chosen }
     }
-
-    /// `state`: what is known about updates. `is_busy`: a check or an installation is running.
-    pub fn set_update(&self, state: &str, is_busy: bool) {
-        let version = &self.icon.app_handle().package_info().version;
-        let _ = self.version.set_text(format!("Version {version}: {state}"));
-        let _ = self.update.set_enabled(!is_busy);
-    }
-
-    fn set_link(&self, text: &str, is_a_button: bool) {
-        let _ = self.link.set_text(text);
-        let _ = self.link.set_enabled(is_a_button);
-        let _ = self.icon.set_tooltip(Some(format!("Sonosc: {text}")));
-    }
-}
-
-fn text_of(source: Source, speaker: &str, is_there: bool) -> String {
-    let name = match source {
-        Source::Auto => "Auto (what was started last)",
-        Source::Pc => "Spotify on this PC",
-        Source::Sonos => speaker,
-    };
-    if is_there { name.into() } else { format!("{name} (off)") }
-}
-
-fn switch_autostart(app: &AppHandle, item: &CheckMenuItem<Wry>) {
-    let autostart = app.autolaunch();
-    let _ = if autostart.is_enabled().unwrap_or(false) { autostart.disable() } else { autostart.enable() };
-    // Show what is true, not what was clicked.
-    let _ = item.set_checked(autostart.is_enabled().unwrap_or(false));
 }

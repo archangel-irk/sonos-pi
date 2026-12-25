@@ -40,6 +40,11 @@ impl SpotifyVolume {
         self.with_sessions(|this| this.change_once(steps))
     }
 
+    /// The ring in the window was dragged: 0 to 100.
+    pub fn set(&mut self, volume: i32) -> Result<()> {
+        self.with_sessions(|this| this.set_once(volume))
+    }
+
     /// A session disappears when Spotify is closed or a device is unplugged. The first call after
     /// that fails, so search again and repeat it once.
     fn with_sessions<T>(&mut self, action: impl Fn(&Self) -> Result<T>) -> Result<T> {
@@ -67,13 +72,17 @@ impl SpotifyVolume {
         Ok(Some(((level * 100.0).round() as i32, muted.as_bool())))
     }
 
+    fn change_once(&self, steps: i32) -> Result<()> {
+        match self.read_once()? {
+            Some((volume, _)) => self.set_once(volume + steps),
+            None => Ok(()),
+        }
+    }
+
     /// All sessions get the same volume: Spotify has one for each device it played on, and the next
     /// track may go to another device.
-    fn change_once(&self, steps: i32) -> Result<()> {
-        let Some((volume, _)) = self.read_once()? else {
-            return Ok(());
-        };
-        let level = (volume + steps).clamp(0, 100) as f32 / 100.0;
+    fn set_once(&self, volume: i32) -> Result<()> {
+        let level = volume.clamp(0, 100) as f32 / 100.0;
         for session in &self.sessions {
             // SAFETY: a null pointer is allowed here, it means "no context for the listeners".
             unsafe {

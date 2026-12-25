@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 
-use crate::media::Spotify;
+use crate::media::{Spotify, Track};
 use crate::messages::ToController;
 
 const LOOK_EVERY: Duration = Duration::from_millis(100);
@@ -22,8 +22,7 @@ pub struct Cover {
     /// The picture file exactly as Windows has it.
     file: Option<Vec<u8>>,
     is_reported: bool,
-    /// The title and the artist: how we know that it is another track.
-    track: String,
+    track: Track,
     changed_at: Instant,
     /// Until then the picture may still change.
     look_until: Instant,
@@ -35,7 +34,7 @@ impl Cover {
         Cover {
             file: None,
             is_reported: false,
-            track: String::new(),
+            track: Track::default(),
             changed_at: now,
             look_until: now + LOOK_FOR,
         }
@@ -51,11 +50,9 @@ impl Cover {
         (Instant::now() < self.look_until).then_some(LOOK_EVERY)
     }
 
-    /// `None`: Spotify is closed. The cover stays, the controller does not show it then.
-    pub fn look(&mut self, spotify: Option<&Spotify>, controller: &SyncSender<ToController>) {
-        if let Some(spotify) = spotify {
-            self.compare(spotify, controller);
-        }
+    /// To the controller, if it does not have it yet. The cover stays when Spotify is closed, the
+    /// controller does not show it then.
+    pub fn report(&mut self, controller: &SyncSender<ToController>) {
         if !self.is_reported {
             let image = self.file.as_ref().map(|file| BASE64.encode(file));
             // When the outbox is full, the next look tries again.
@@ -63,10 +60,10 @@ impl Cover {
         }
     }
 
-    fn compare(&mut self, spotify: &Spotify, controller: &SyncSender<ToController>) {
+    /// `track`: what plays now, `None`: Windows gave no answer, but this is not the last look.
+    pub fn look(&mut self, spotify: &Spotify, track: Option<Track>, controller: &SyncSender<ToController>) {
         let now = Instant::now();
-        // An error is no answer: this is not the last look.
-        if let Ok(track) = spotify.track()
+        if let Some(track) = track
             && track != self.track
         {
             self.track = track;

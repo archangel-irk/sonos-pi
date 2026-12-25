@@ -1,0 +1,4 @@
+# cargo reads this file whenever it runs in this folder. The same rule as in .npmrc: when a version
+# of a library is chosen, nothing younger than a week. What Cargo.lock names already stays.
+[registry]
+global-min-publish-age = "7 days"

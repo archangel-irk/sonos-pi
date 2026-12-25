@@ -1,0 +1,102 @@
+# Tries the installer on a real Windows, because nobody who works on this has one at hand.
+#
+# Nothing is built here and nothing goes from here to anybody. The installer comes from our server at
+# home (windows/build.sh), and only that server can sign it, which makes the program accept it
+# (windows/release.sh). Here we only find out whether it works.
+name: Try the installer
+
+on:
+  push:
+    branches: [main]
+    paths: [windows/candidate.json] # build.sh writes it: version, address and SHA-256 of the installer
+
+# No job may do anything in this repository, unless it says below what it needs.
+permissions: {}
+
+concurrency:
+  group: try-installer
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download the installer and compare it with candidate.json
+        run: |
+          $candidate = Invoke-RestMethod "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/windows/candidate.json"
+          Invoke-WebRequest $candidate.url -OutFile setup.exe
+          $sha256 = (Get-FileHash setup.exe -Algorithm SHA256).Hash
+          if ($sha256 -ne $candidate.sha256) { throw "This is not the file that was built at home: $sha256" }
+
+      # "/P" means passive: it asks nothing and only shows its progress. An update does it in the same
+      # way, see "installMode" in tauri.conf.json.
+      - name: Install it
+        run: |
+          $setup = Start-Process "$PWD/setup.exe" -ArgumentList /P -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "The installer ended with code $($setup.ExitCode)" }
+          Get-ChildItem "$env:LOCALAPPDATA/Sonosc"
+
+      - name: Start the program and take a photograph of the screen
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type -Namespace Sonosc -Name User32 -MemberDefinition @'
+          [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+          public static extern IntPtr FindWindow(IntPtr anyClass, string title);
+          [DllImport("user32.dll")]
+          public static extern bool IsWindowVisible(IntPtr window);
+          '@
+
+          $program = Start-Process "$env:LOCALAPPDATA/Sonosc/sonosc.exe" -PassThru -RedirectStandardError errors.txt
+          $isOpen = $false
+          for ($second = 0; $second -lt 30 -and -not $isOpen -and -not $program.HasExited; $second++) {
+            Start-Sleep 1
+            $isOpen = [Sonosc.User32]::IsWindowVisible([Sonosc.User32]::FindWindow([IntPtr]::Zero, "Sonosc"))
+          }
+          Start-Sleep 15  # the page needs a moment, and a crash may come later too
+
+          $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+          $picture.Save("$PWD/window.png")
+
+          Get-Content errors.txt
+          if ($program.HasExited) { throw "The program ended by itself, with code $($program.ExitCode)" }
+          if (-not $isOpen) { throw "The program runs, but its window did not open within 30 seconds" }
+          $program.Kill()
+
+      # Actions of others are named by the id of a commit: a version like "v7" can be moved to other
+      # code later, by them or by somebody who has taken over their account.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: window
+          path: window.png
+
+  # Puts the photograph and the result where windows/trial.sh finds them without a login: into a
+  # branch with a single commit. A job of its own, because writing needs a permission, and the
+  # program that is tried above must never come near one.
+  photograph:
+    needs: windows
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true # there is none if the program could not even be installed
+        with:
+          name: window
+      - name: Push it to the branch "photos"
+        env:
+          TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.windows.result }}
+        run: |
+          sha256=$(curl -fsS "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/windows/candidate.json" | jq -r .sha256)
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --all
+          git commit -q --allow-empty -m "$RESULT $sha256"
+          git push -q --force "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:refs/heads/photos

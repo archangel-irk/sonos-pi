@@ -1,0 +1,79 @@
+/* One line: a name at the left, its control at the right. A control that is too wide goes below. */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+  min-height: 40px;
+
+  &.is-tall { padding: 10px 0; }
+
+  &.is-one-line { flex-wrap: nowrap; }
+
+  > .button { flex: none; }
+
+  > select { margin-left: auto; } /* also at the right when a long name needs a line of its own */
+}
+
+/* A list of choices that opens. */
+select {
+  height: 32px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: right;
+  transition: background 120ms;
+
+  &:hover { background: #ffffff12; }
+}
+
+/* Chromium lets us draw the list too. A browser without it shows its own. */
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+
+  select {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: -10px;
+  }
+
+  select::picker-icon {
+    content: "";
+    width: 6px;
+    height: 6px;
+    margin-top: -3px;
+    border: solid var(--text-2);
+    border-width: 0 1.5px 1.5px 0;
+    rotate: 45deg;
+  }
+
+  ::picker(select) {
+    margin: 4px 0;
+    padding: 4px;
+    border: 1px solid #ffffff1f;
+    border-radius: 8px;
+    background: #2b2b2b;
+    box-shadow: 0 8px 24px #0008;
+    font: var(--body);
+  }
+
+  option {
+    min-height: 32px;
+    padding: 0 12px 0 8px;
+    border-radius: 5px;
+    outline-offset: -2px;
+
+    &:hover,
+    &:focus-visible {
+      background: #ffffff14;
+    }
+  }
+
+  option::checkmark { color: var(--accent); }
+}

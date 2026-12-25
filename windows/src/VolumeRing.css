@@ -1,0 +1,101 @@
+.ring {
+  position: relative;
+  width: 352px;
+  height: 352px;
+}
+
+.ring-screen {
+  position: absolute;
+  inset: 52px; /* leaves a circle of 248 pixels: the picture and the black rim of the real screen */
+  border-radius: 50%;
+  pointer-events: auto;
+
+  &.has-grip {
+    cursor: grab;
+    touch-action: none;
+
+    &:active { cursor: grabbing; }
+  }
+}
+
+.ring > svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  outline: none; /* .ring-focus is the outline: it follows the ring */
+}
+
+/* Each tick has the colour that the knob has at its volume, also those that are not reached yet. */
+.tick {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  opacity: 0.2;
+  transition: opacity 160ms;
+  /* Once, when the window opens, the ring fills up to the volume: that says what it is. */
+  animation: tick-lights-up 200ms calc(var(--tick) * 4ms) backwards;
+
+  &.is-lit { opacity: 1; }
+}
+
+.ring.is-quiet .tick { stroke: #fff; }
+
+@keyframes tick-lights-up {
+  from { opacity: 0.2; }
+}
+
+.ring-hand,
+.ring-number {
+  transition: transform 120ms ease-out;
+}
+
+.ring-hand {
+  transform: rotate(var(--angle));
+  stroke: var(--accent);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.ring-number {
+  /* Out to the ring, and turned back so that the number stands upright. */
+  transform: rotate(var(--angle)) translateY(-161px) rotate(calc(-1 * var(--angle)));
+  fill: var(--accent);
+  font: 600 15px/1 var(--font);
+  font-variant-numeric: tabular-nums;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.ring-grip {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 40;
+  pointer-events: stroke;
+  cursor: grab;
+  touch-action: none;
+
+  &:active { cursor: grabbing; }
+}
+
+/* A hand that is dragged must be exactly under the finger. */
+.ring:has(.ring-grip:active, .ring-screen:active) :is(.ring-hand, .ring-number, .tick) {
+  transition: none;
+}
+
+.ring-focus {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+svg:focus-visible {
+  > .ring-focus { stroke: var(--focus); }
+
+  /* The number lies on the outline, so it gets a gap there. */
+  > .ring-number {
+    stroke: var(--ground);
+    stroke-width: 8;
+    paint-order: stroke;
+  }
+}

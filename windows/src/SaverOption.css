@@ -1,0 +1,133 @@
+.colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 0 4px;
+
+  > input {
+    appearance: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--color);
+    transition: scale 120ms;
+
+    &:hover { scale: 1.12; }
+
+    &:checked { box-shadow: 0 0 0 2.5px var(--ground), 0 0 0 4.5px var(--text); }
+
+    &:focus-visible { outline-offset: 6px; }
+  }
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0;
+}
+
+.chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 14px;
+  box-shadow: inset 0 0 0 1px #ffffff2e;
+  color: var(--text-2);
+  font: var(--caption);
+  transition: background 120ms, color 120ms;
+
+  &:hover { color: var(--text); }
+
+  /* The check mark grows out of nothing, so the names do not jump. */
+  > svg {
+    width: 0;
+    height: 14px;
+    margin-left: -2px;
+    transition: width 120ms, margin 120ms;
+  }
+
+  &:has(:checked) {
+    background: var(--raised);
+    box-shadow: none;
+    color: var(--text);
+
+    > svg {
+      width: 14px;
+      margin-right: 4px;
+      color: var(--accent);
+    }
+  }
+
+  &:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+}
+
+.range {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  > output {
+    min-width: 44px;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  > input {
+    --track: 4px;
+
+    appearance: none;
+    width: 160px;
+    height: 24px;
+    background: none;
+
+    &::-webkit-slider-runnable-track {
+      height: var(--track);
+      border-radius: 2px;
+      /* The thumb is 16 wide, so its middle goes from 8 pixels to 8 before the end. */
+      background: linear-gradient(
+        to right,
+        var(--accent) calc(8px + (100% - 16px) * var(--part)),
+        #ffffff2b 0
+      );
+    }
+
+    &::-webkit-slider-thumb {
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      margin-top: calc((var(--track) - 16px) / 2);
+      border-radius: 50%;
+      background: var(--text);
+      box-shadow: 0 1px 3px #0008;
+      transition: scale 120ms;
+    }
+
+    &:hover::-webkit-slider-thumb { scale: 1.12; }
+
+    /* The same for Firefox, which has other names for the parts. */
+    &::-moz-range-track {
+      height: var(--track);
+      border-radius: 2px;
+      background: #ffffff2b;
+    }
+
+    &::-moz-range-progress {
+      height: var(--track);
+      border-radius: 2px;
+      background: var(--accent);
+    }
+
+    &::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border: 0;
+      border-radius: 50%;
+      background: var(--text);
+      box-shadow: 0 1px 3px #0008;
+    }
+  }
+}

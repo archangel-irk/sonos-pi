@@ -1,0 +1,17 @@
+.saver-preview {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: #000;
+  color: var(--text-2);
+  font: var(--title);
+
+  /* None: the dark glass with a line through it. */
+  &.is-none {
+    background:
+      linear-gradient(135deg, transparent calc(50% - 1px), #ffffff59 0 calc(50% + 1px), transparent 0)
+      center / 20px 20px no-repeat #000;
+  }
+}

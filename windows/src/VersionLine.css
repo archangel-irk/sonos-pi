@@ -1,0 +1,30 @@
+.version-line {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  text-align: left;
+}
+
+/* It looks like the lists of the other lines, but it leads to another page. */
+.version-state {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  margin-right: -8px;
+  padding: 0 2px 0 12px;
+  border-radius: 6px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  transition: background 120ms;
+
+  .version-line:hover > & { background: #ffffff12; }
+
+  > svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  &.is-waiting { color: var(--accent); }
+}

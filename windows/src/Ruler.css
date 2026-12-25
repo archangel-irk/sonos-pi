@@ -1,0 +1,63 @@
+.ruler {
+  position: relative;
+  height: 17px;
+  margin: 0 1.25px; /* the first and the last tick stand on the two ends, half of them is outside */
+
+  > svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+}
+
+/* The same tick as on the ring, see VolumeRing.css. */
+.ruler-tick {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  opacity: 0.2;
+  transition: opacity 160ms;
+
+  &.is-lit { opacity: 1; }
+
+  .is-off & { stroke: #fff; }
+
+  /* A light that runs along, as long as nobody knows how long it takes. */
+  .is-searching & { animation: ruler-light 1.6s calc(var(--tick) * 9ms) infinite; }
+
+  /* Everything has arrived: all of it is lit and breathes. */
+  .is-finishing & { animation: ruler-breath 1.8s calc(var(--tick) * 4ms) ease-in-out infinite; }
+}
+
+@keyframes ruler-light {
+  0%, 45%, 100% { opacity: 0.2; }
+  12% { opacity: 1; }
+}
+
+@keyframes ruler-breath {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.ruler-hand {
+  position: absolute;
+  top: 0;
+  width: 5px;
+  height: 100%;
+  translate: -50%;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: left 80ms linear;
+
+  > span {
+    position: absolute;
+    top: 24px;
+    left: 50%;
+    translate: -50%;
+    color: var(--accent);
+    font: 600 15px/1 var(--font);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+}

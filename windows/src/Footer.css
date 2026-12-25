@@ -1,0 +1,55 @@
+footer {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.link-state {
+  position: relative;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: 6px;
+    left: 0;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #e8b339;
+  }
+
+  &.is-connected::before { background: #62c462; }
+  &.is-lost::before,
+  &.is-refused::before { background: #f2665f; }
+}
+
+[role="switch"] {
+  appearance: none;
+  width: 40px;
+  height: 20px;
+  border-radius: 10px;
+  background: #ffffff24;
+  transition: background 150ms;
+
+  &::before {
+    content: "";
+    display: block;
+    width: 14px;
+    height: 14px;
+    margin: 3px;
+    border-radius: 50%;
+    background: #d0d0d0;
+    transition: translate 150ms, background 150ms;
+  }
+
+  &:checked {
+    background: var(--accent);
+
+    &::before {
+      translate: 20px;
+      background: #1a1a1a;
+    }
+  }
+}

@@ -3,16 +3,17 @@
 
 use std::io::{BufRead, BufReader, Error, ErrorKind, Result, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream, ToSocketAddrs};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use tauri::AppHandle;
 
 use crate::messages::{FromController, ToController};
+use crate::mirror::Mirror;
 use crate::settings::Settings;
 use crate::spotify::Command;
-use crate::tray::Tray;
+use crate::view::{self, Ui};
 
 const PORT: u16 = 7373;
 const CONNECT_WITHIN: Duration = Duration::from_secs(5);
@@ -38,54 +39,85 @@ impl From<Error> for End {
     }
 }
 
-pub fn start(
-    app: AppHandle,
-    tray: Tray,
-    outbox: Receiver<ToController>,
-    spotify: Sender<Command>,
-    asked_to_connect: Receiver<()>,
-) {
+/// The other parts of the program that hear from the controller.
+pub struct Parts {
+    pub app: AppHandle,
+    pub ui: Ui,
+    pub mirror: Mirror,
+    pub spotify: Sender<Command>,
+    /// The other end of the outbox.
+    pub controller: SyncSender<ToController>,
+}
+
+/// The button "Connect now".
+pub struct ConnectNow(pub Sender<()>);
+
+impl ConnectNow {
+    pub fn ask(&self) {
+        let _ = self.0.send(());
+    }
+}
+
+pub fn start(parts: Parts, outbox: Receiver<ToController>, asked_to_connect: Receiver<()>) {
     thread::spawn(move || {
         loop {
-            match talk(&app, &tray, &outbox, &spotify) {
-                End::Refused => {
-                    tray.not_connected("not allowed by the controller");
-                    let _ = asked_to_connect.recv(); // until the menu item is clicked
-                }
-                End::Broken(error) => {
-                    tray.not_connected(&error.to_string());
-                    let _ = asked_to_connect.recv_timeout(TRY_AGAIN_AFTER);
-                }
+            let end = talk(&parts, &outbox);
+            let was_refused = matches!(end, End::Refused);
+            parts.mirror.show(None);
+            // While it is tried again and again this stays, otherwise the window would flicker.
+            parts.ui.change(|view| {
+                view.link = match end {
+                    End::Refused => view::Link::Refused,
+                    End::Broken(error) => view::Link::Lost { why: error.to_string() },
+                };
+                view.screen = None;
+                view.savers = None;
+            });
+
+            let was_asked = if was_refused {
+                asked_to_connect.recv().is_ok()
+            } else {
+                asked_to_connect.recv_timeout(TRY_AGAIN_AFTER).is_ok()
+            };
+            if was_asked {
+                parts.ui.change(|view| view.link = view::Link::Looking); // the click was noticed
             }
         }
     });
 }
 
 /// One connection from its beginning to its end.
-fn talk(app: &AppHandle, tray: &Tray, outbox: &Receiver<ToController>, spotify: &Sender<Command>) -> End {
-    let connected = connect(app, tray);
-    let (stream, lines) = match connected {
+fn talk(parts: &Parts, outbox: &Receiver<ToController>) -> End {
+    let (stream, lines) = match connect(parts) {
         Ok(both) => both,
         Err(end) => return end,
     };
-    tray.connected();
+    parts.ui.change(|view| view.link = view::Link::Connected);
 
     // What waited in the outbox is old by now, except the log.
-    let log: Vec<_> = outbox.try_iter().filter(|m| matches!(m, ToController::Log { .. })).collect();
-    let _ = spotify.send(Command::ReportAgain);
+    let mut first: Vec<_> = outbox.try_iter().filter(|m| matches!(m, ToController::Log { .. })).collect();
+    // A window that is opened from now on says so itself, through the outbox.
+    if parts.mirror.is_watched() {
+        first.push(ToController::Watch { on: true });
+    }
+    let _ = parts.spotify.send(Command::ReportAgain);
 
     // Reading waits for the controller and writing waits for Spotify, so each needs a thread. A
     // scope ends when both are done; that is why they may borrow variables of this function.
-    let result = thread::scope(|scope| {
-        scope.spawn(|| {
-            let _ = receive(lines, tray, spotify);
+    let why = thread::scope(|scope| {
+        let reader = scope.spawn(|| {
+            let why = receive(lines, parts);
             hang_up(&stream);
+            // `deliver` waits for the outbox, not for the network. With a message it notices at once.
+            let _ = parts.controller.try_send(ToController::Ping);
+            why
         });
-        let result = log.iter().try_for_each(|m| send(&stream, m)).and_then(|()| deliver(&stream, outbox));
+        // An error here says only that the connection is closed. The reader knows why.
+        let _ = first.iter().try_for_each(|m| send(&stream, m)).and_then(|()| deliver(&stream, outbox));
         hang_up(&stream);
-        result
+        reader.join()
     });
-    End::Broken(result.err().unwrap_or_else(|| ErrorKind::ConnectionAborted.into()))
+    End::Broken(why.unwrap_or_else(|_| ErrorKind::ConnectionAborted.into()))
 }
 
 /// Both threads call it, and the one that still waits for the network wakes up with an error.
@@ -93,8 +125,8 @@ fn hang_up(stream: &TcpStream) {
     let _ = stream.shutdown(Shutdown::Both);
 }
 
-fn connect(app: &AppHandle, tray: &Tray) -> std::result::Result<(TcpStream, BufReader<TcpStream>), End> {
-    let mut settings = Settings::load(app);
+fn connect(parts: &Parts) -> std::result::Result<(TcpStream, BufReader<TcpStream>), End> {
+    let settings = Settings::load(&parts.app);
     let address = find(&settings.controller)?;
     let stream = TcpStream::connect_timeout(&address, CONNECT_WITHIN)?;
     stream.set_nodelay(true)?; // a small message goes out at once
@@ -102,16 +134,15 @@ fn connect(app: &AppHandle, tray: &Tray) -> std::result::Result<(TcpStream, BufR
     stream.set_read_timeout(Some(PERSON_ANSWERS_WITHIN))?;
 
     let name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "PC".into());
-    send(&stream, &ToController::Hello { name, token: settings.token.clone() })?;
+    send(&stream, &ToController::Hello { name, token: settings.token })?;
     let mut lines = BufReader::new(stream.try_clone()?);
     loop {
         match read(&mut lines)? {
-            FromController::Waiting => tray.waiting_for_permission(),
+            FromController::Waiting => parts.ui.change(|view| view.link = view::Link::Permission),
             FromController::Refused => return Err(End::Refused),
             FromController::Welcome { token } => {
                 if token.is_some() {
-                    settings.token = token;
-                    settings.save(app)?;
+                    Settings::change(&parts.app, |settings| settings.token = token)?;
                 }
                 stream.set_read_timeout(Some(SILENCE_IS_GONE))?;
                 return Ok((stream, lines));
@@ -134,17 +165,23 @@ fn find(name: &str) -> Result<SocketAddr> {
         .ok_or_else(|| ErrorKind::HostUnreachable.into())
 }
 
-/// From the controller. Returns when the connection is over.
-fn receive(mut lines: BufReader<TcpStream>, tray: &Tray, spotify: &Sender<Command>) -> Result<()> {
+/// From the controller. Returns when the connection is over, and says why.
+fn receive(mut lines: BufReader<TcpStream>, parts: &Parts) -> Error {
     loop {
-        match read(&mut lines)? {
-            FromController::Volume { steps } => {
-                let _ = spotify.send(Command::Volume(steps));
+        match read(&mut lines) {
+            Ok(FromController::Volume { steps }) => {
+                let _ = parts.spotify.send(Command::Turn(steps));
             }
-            FromController::Screen { source, manual, online, speaker } => {
-                tray.screen(source, manual, &online, &speaker);
+            Ok(FromController::Screen(screen)) => parts.ui.change(|view| view.screen = Some(screen)),
+            Ok(FromController::Settings(savers)) => parts.ui.change(|view| view.savers = Some(savers)),
+            Ok(FromController::Mirror { image }) => parts.mirror.show(image),
+            Ok(_) => {}
+            // A message that we do not understand is no reason to hang up: the knob still works.
+            Err(error) if error.kind() == ErrorKind::InvalidData => {
+                let _ =
+                    parts.controller.try_send(ToController::Log { text: format!("Not understood: {error}") });
             }
-            _ => {}
+            Err(error) => return error,
         }
     }
 }

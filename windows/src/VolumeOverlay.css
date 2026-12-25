@@ -1,0 +1,39 @@
+/* The sizes and places are those of the controller's screen, 240 pixels across. */
+.volume-overlay {
+  position: absolute;
+  inset: 4px;
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transition: opacity 700ms;
+
+  &.is-shown {
+    opacity: 1;
+    transition-duration: 150ms;
+  }
+
+  > span {
+    color: #fff;
+    font: 400 88px/1 var(--font);
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 10px #000c, 0 0 24px #000c;
+
+    &.is-muted { color: #b4b4b4; }
+  }
+
+  > i {
+    position: absolute;
+    bottom: 11px;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: #000c;
+
+    > svg {
+      width: 32px;
+      height: 32px;
+    }
+  }
+}

@@ -1,0 +1,168 @@
+:root {
+  color-scheme: dark;
+
+  /* The title bar of a dark window on Windows 11 has this colour. With the same one below it the
+     window is one piece, and the black glass of the twin lies on it like the real one on a desk. */
+  --ground: #202020;
+  --sunken: #181818;
+  --raised: #373737;
+  --line: #ffffff14;
+
+  --text: #f5f5f5;
+  --text-2: #b8b8b8;
+  --focus: #fff;
+
+  /* The sizes of Windows 11. One family: it changes its shapes with the size by itself. */
+  --font: "Segoe UI Variable", "Segoe UI", Arial, sans-serif;
+  --caption: 400 12px/16px var(--font);
+  --body: 400 14px/20px var(--font);
+  --strong: 600 14px/20px var(--font);
+  --title: 600 20px/28px var(--font);
+}
+
+/* The colour of the knob, made fit for a screen: every hue about equally light, so that blue can be
+   read as well as green, and a little softer. --knob is set in App.tsx, in Updates.tsx and for each tick of a scale. */
+main,
+.updates,
+.tick,
+.ruler-tick,
+.ruler-hand {
+  --accent: oklch(from var(--knob) clamp(0.7, l, 0.82) min(c, 0.17) h);
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--ground);
+  /* The page may be higher than the window. The bar needs no room of its own on one side only. */
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff2b transparent;
+  scrollbar-gutter: stable both-edges;
+}
+
+body {
+  margin: 0;
+  overflow-x: clip; /* in a very narrow window the ring may be cut, but nothing moves sideways */
+  background: var(--ground);
+  color: var(--text);
+  font: var(--body);
+  /* It is a program, not a document: only what somebody may want to copy can be selected. */
+  user-select: none;
+  cursor: default;
+}
+
+.can-be-copied {
+  user-select: text;
+  cursor: text;
+}
+
+h2,
+p {
+  margin: 0;
+  font: inherit;
+}
+
+h2 { font: var(--strong); }
+
+img { -webkit-user-drag: none; }
+
+button,
+input,
+select {
+  margin: 0;
+  color: inherit;
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.caption {
+  color: var(--text-2);
+  font: var(--caption);
+}
+
+/* No volume, no light in the knob. White would look switched off: what is chosen or on is then as
+   bright as the text. */
+main.is-unlit { --accent: var(--text); }
+
+.notice { color: var(--text-2); }
+
+/* A real radio button or check box that is drawn by the label around it. */
+.hidden-input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+}
+
+/* A title at the left, and at the right what belongs to it. */
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  margin-bottom: 8px;
+}
+
+.button {
+  height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: #ffffff12;
+  transition: background 120ms;
+
+  &:hover { background: #ffffff1f; }
+  &:active { background: #ffffff0d; }
+
+  &.is-main {
+    background: var(--text);
+    color: #1a1a1a;
+
+    &:hover { background: #ddd; }
+    &:active { background: #c4c4c4; }
+  }
+
+  &.is-small {
+    height: 28px;
+    font: var(--caption);
+  }
+
+  &:disabled {
+    background: none;
+    color: var(--text-2);
+  }
+}
+
+@keyframes appear {
+  from { opacity: 0; }
+}
+
+@keyframes disappear {
+  to { opacity: 0; }
+}
+
+/* "transform" and not "rotate": measured, only this one turns without work for the page itself. */
+@keyframes spin {
+  to { transform: rotate(1turn); }
+}
+
+/* Windows: Settings, Accessibility, Visual effects, Animation effects off. "important" because this has
+   to win over every animation of every file. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}

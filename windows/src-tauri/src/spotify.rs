@@ -1,63 +1,95 @@
-//! One thread that owns everything about Spotify: it reports changes to the controller and turns
-//! the volume when the knob says so.
+//! One thread that owns everything about Spotify: it reports changes to the controller and to the
+//! window, and does what the knob and the buttons say.
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::core::Result;
 
 use crate::cover::Cover;
-use crate::media::Spotify;
+use crate::media::{Spotify, Track};
 use crate::messages::{State, ToController};
+use crate::view::{self, Ui};
 use crate::volume::SpotifyVolume;
 
 /// Also the longest delay between a click in Spotify and the screen of the controller.
 const LOOK_EVERY: Duration = Duration::from_millis(250);
+/// Spotify needs a moment to do what a button said. Whoever clicked is watching, so look closely.
+const AFTER_A_BUTTON_LOOK_EVERY: Duration = Duration::from_millis(50);
+const AFTER_A_BUTTON_LOOK_FOR: Duration = Duration::from_millis(1500);
 
 pub enum Command {
-    /// The knob was turned.
-    Volume(i32),
+    /// The knob was turned: that many steps more or less.
+    Turn(i32),
+    /// From the window, 0 to 100.
+    SetVolume(i32),
+    Press(Button),
     /// A new connection: the controller knows nothing yet.
     ReportAgain,
 }
 
-pub fn start(commands: Receiver<Command>, controller: SyncSender<ToController>) {
+/// The buttons in the window.
+#[derive(Clone, Copy, Debug)]
+pub enum Button {
+    PlayPause,
+    Next,
+    Previous,
+}
+
+pub fn start(ui: Ui, commands: Receiver<Command>, controller: SyncSender<ToController>) {
     thread::spawn(move || {
         loop {
             // An error here is Windows failing somewhere. Say it and start from the beginning.
-            match run(&commands, &controller) {
+            match run(&ui, &commands, &controller) {
                 Ok(()) => return,
-                Err(error) => {
-                    let text = format!("Spotify: {error}");
-                    let _ = controller.try_send(ToController::Log { text });
-                }
+                Err(error) => log(&controller, format!("Spotify: {error}")),
             }
             thread::sleep(Duration::from_secs(5));
+            // What the knob said meanwhile would come late and all at once.
+            commands.try_iter().for_each(drop);
         }
     });
 }
 
 /// Returns `Ok` when the program ends.
-fn run(commands: &Receiver<Command>, controller: &SyncSender<ToController>) -> Result<()> {
+fn run(ui: &Ui, commands: &Receiver<Command>, controller: &SyncSender<ToController>) -> Result<()> {
     // SAFETY: each thread that uses COM says so first. A second time on one thread is harmless.
     unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok()?;
     let mut volume = SpotifyVolume::default();
     let mut state = State::default();
     let mut reported: Option<State> = None;
+    let mut track = Track::default();
     let mut cover = Cover::new();
+    let mut look_closely_until = Instant::now();
 
     loop {
+        let pause = if Instant::now() < look_closely_until {
+            AFTER_A_BUTTON_LOOK_EVERY
+        } else {
+            cover.look_again_after().unwrap_or(LOOK_EVERY)
+        };
         // Sleep until it is time to look, or until a command comes, whichever is first.
-        match commands.recv_timeout(cover.look_again_after().unwrap_or(LOOK_EVERY)) {
-            Ok(Command::Volume(steps)) => volume.change(steps)?,
-            Ok(Command::ReportAgain) => {
-                reported = None;
-                cover.report_again();
-            }
-            Err(RecvTimeoutError::Timeout) => {}
+        let first = match commands.recv_timeout(pause) {
+            Ok(command) => Some(command),
+            Err(RecvTimeoutError::Timeout) => None,
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
+        };
+        // A ring that is dragged sends many commands. Do all that wait, and only then look.
+        for command in first.into_iter().chain(commands.try_iter()) {
+            match command {
+                Command::Turn(steps) => volume.change(steps)?,
+                Command::SetVolume(level) => volume.set(level)?,
+                Command::Press(button) => {
+                    press(button, controller);
+                    look_closely_until = Instant::now() + AFTER_A_BUTTON_LOOK_FOR;
+                }
+                Command::ReportAgain => {
+                    reported = None;
+                    cover.report_again();
+                }
+            }
         }
 
         let spotify = Spotify::find()?;
@@ -76,6 +108,48 @@ fn run(commands: &Receiver<Command>, controller: &SyncSender<ToController>) -> R
             reported = Some(state.clone());
         }
 
-        cover.look(spotify.as_ref(), controller);
+        let found = spotify.as_ref().and_then(|spotify| spotify.track().ok());
+        match (&spotify, &found) {
+            (None, _) => track = Track::default(),
+            // Between two tracks the title may be empty for a moment: the old one stays until then.
+            (_, Some(found)) if !found.title.is_empty() => track = found.clone(),
+            _ => {}
+        }
+        // Before the cover: the title is there at once, the picture takes its time.
+        ui.change(|view| view.spotify = for_window(&state, &track));
+
+        if let Some(spotify) = &spotify {
+            cover.look(spotify, found, controller);
+        }
+        cover.report(controller);
     }
+}
+
+/// A button that does not work is not worth starting again: say it, and that is all.
+fn press(button: Button, controller: &SyncSender<ToController>) {
+    let done = Spotify::find().and_then(|spotify| match (spotify, button) {
+        (None, _) => Ok(false),
+        (Some(spotify), Button::PlayPause) => spotify.play_pause(),
+        (Some(spotify), Button::Next) => spotify.next(),
+        (Some(spotify), Button::Previous) => spotify.previous(),
+    });
+    match done {
+        Ok(true) => {}
+        Ok(false) => log(controller, format!("Spotify did not do {button:?}")),
+        Err(error) => log(controller, format!("Spotify, {button:?}: {error}")),
+    }
+}
+
+fn for_window(state: &State, track: &Track) -> Option<view::Spotify> {
+    state.running.then(|| view::Spotify {
+        playing: state.playing,
+        title: track.title.clone(),
+        artist: track.artist.clone(),
+        volume: state.volume,
+        muted: state.muted,
+    })
+}
+
+fn log(controller: &SyncSender<ToController>, text: String) {
+    let _ = controller.try_send(ToController::Log { text });
 }

@@ -12,6 +12,12 @@ use windows::core::Result;
 /// Bytes read at once.
 const PIECE: u32 = 64 * 1024;
 
+#[derive(Clone, PartialEq, Default)]
+pub struct Track {
+    pub title: String,
+    pub artist: String,
+}
+
 /// Spotify as it is at this moment. Do not keep it: ask `find()` again.
 pub struct Spotify(Session);
 
@@ -41,10 +47,23 @@ impl Spotify {
         })
     }
 
-    /// The title and the artist.
-    pub fn track(&self) -> Result<String> {
+    pub fn track(&self) -> Result<Track> {
         let track = self.0.TryGetMediaPropertiesAsync()?.join()?;
-        Ok(format!("{} - {}", track.Title()?, track.Artist()?))
+        Ok(Track { title: track.Title()?.to_string(), artist: track.Artist()?.to_string() })
+    }
+
+    /// `false`: Spotify did not want to. The same is true for the next two.
+    pub fn play_pause(&self) -> Result<bool> {
+        self.0.TryTogglePlayPauseAsync()?.join()
+    }
+
+    pub fn next(&self) -> Result<bool> {
+        self.0.TrySkipNextAsync()?.join()
+    }
+
+    /// Like the button in Spotify: in the middle of a track it first goes back to the beginning.
+    pub fn previous(&self) -> Result<bool> {
+        self.0.TrySkipPreviousAsync()?.join()
     }
 
     /// The picture file of the cover, exactly as Spotify gave it to Windows.

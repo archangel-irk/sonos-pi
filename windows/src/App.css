@@ -1,0 +1,164 @@
+main {
+  --goes: 142px; /* the part of the stage that scrolls away, see below */
+
+  position: relative;
+  isolation: isolate; /* z-index: -1 below means "behind the rest of main", not "behind the page" */
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 400px);
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 0 20px 12px;
+}
+
+/* The twin stays in sight. When the page is scrolled it shrinks to a small one at the top, so whoever
+   changes the colour of a saver further down sees at once what it does.
+
+   How: the stage scrolls away with the page until only its lowest part is left, there it sticks. At the
+   same time the twin shrinks towards its own lower edge, into exactly this part. */
+.stage {
+  position: sticky;
+  top: calc(-1 * var(--goes));
+  z-index: 1;
+  height: 300px;
+  margin: 0 -20px;
+  animation: hide-what-is-below linear both;
+  animation-timeline: scroll();
+  animation-range: var(--goes) calc(var(--goes) + 6px);
+
+  /* What scrolls under the stage fades out instead of being cut. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 24px;
+    background: linear-gradient(var(--ground) 8px, transparent);
+    pointer-events: none;
+    opacity: 0; /* also when the page is too short to be scrolled, then there is no animation */
+    animation: become-visible linear both;
+    animation-timeline: scroll();
+    animation-range: var(--goes) calc(var(--goes) + 24px);
+  }
+}
+
+@keyframes become-visible {
+  to { opacity: 1; }
+}
+
+@keyframes hide-what-is-below {
+  to { background: var(--ground); }
+}
+
+.stage-twin {
+  position: absolute;
+  top: 0;
+  left: calc(50% - 176px);
+  /* This box is larger than what is seen of it, and its lower corners lie over the buttons of Spotify.
+     So it lets the mouse through, and only what is round takes it back: the glass and the ring. */
+  pointer-events: none;
+  transform-origin: 50% 300px;
+  animation: shrink linear both;
+  animation-timeline: scroll();
+  animation-range: 0 var(--goes);
+}
+
+@keyframes shrink {
+  to { transform: scale(0.55); }
+}
+
+/* What the controller does to the desk under it: its shadow, and the light of the knob around it.
+   It lies behind everything, a shadow on the buttons would look like dirt. */
+.desk {
+  position: absolute;
+  z-index: -1;
+  top: 52px;
+  left: calc(50% - 124px);
+  width: 248px;
+  height: 248px;
+  border-radius: 50%;
+  box-shadow: 0 20px 36px -4px #000a;
+  animation: disappear linear both;
+  animation-timeline: scroll();
+  animation-range: 0 100px;
+
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -26px;
+    border-radius: 50%;
+    background: var(--accent);
+    filter: blur(32px);
+    opacity: 0.13;
+    transition: opacity 1200ms, background 200ms;
+  }
+
+  &.is-bright::before {
+    opacity: 0.28;
+    transition-duration: 120ms, 200ms;
+  }
+
+  .is-unlit > &::before { opacity: 0; }
+}
+
+.choices {
+  display: grid;
+  gap: 24px;
+  margin: 24px 0 20px;
+
+  &:empty { margin: 0 0 24px; } /* not connected: there is nothing to choose */
+}
+
+/* A wide window: the twin at the left, everything that can be chosen at the right of it. Nothing has to
+   shrink then. */
+@media (min-width: 760px) {
+  main {
+    display: grid;
+    grid-template: auto auto / 400px 400px;
+    align-content: start;
+    justify-content: center;
+    gap: 0 24px;
+    width: auto;
+    padding-top: 32px;
+  }
+
+  .stage,
+  .now-playing {
+    grid-area: 1 / 1 / span 2;
+    align-self: start;
+    position: sticky;
+    top: 32px;
+    margin: 0;
+  }
+
+  .now-playing { padding-top: 300px; }
+
+  .desk {
+    grid-area: 1 / 1 / span 2;
+    justify-self: center;
+    position: sticky;
+    top: 84px;
+    left: auto;
+    margin-top: 52px;
+  }
+
+  .stage,
+  .stage::after,
+  .stage-twin,
+  .desk {
+    animation: none;
+  }
+
+  .choices { margin-top: 34px; }
+
+  footer { margin-top: 0; }
+}
+
+/* Firefox cannot bind an animation to the scrolling, and would show only its end. So there the twin
+   keeps its size and scrolls away with the page. The program itself never runs in Firefox, but its page
+   may be opened in any browser while we work on it. */
+@supports not (animation-timeline: scroll()) {
+  .stage, .stage::after, .stage-twin { animation: none; }
+
+  .stage { position: relative; top: 0; }
+}
