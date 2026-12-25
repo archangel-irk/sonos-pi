@@ -1,10 +1,10 @@
 {
-  "version": "0.1.0",
-  "pub_date": "2026-12-25T20:04:42Z",
+  "version": "0.1.1",
+  "pub_date": "2026-12-25T20:13:40Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/archangel-irk/sonos-pi/releases/download/windows-v0.1.0/Sonosc_0.1.0_x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNvbm9zYyAwLjEuMApSVVRXZFB3a1FjWkdqdlVTN2YxNDVxVTUrYm9LUTVPRjV1UFpEdzJPd2lqcVl5dU5pSEw4QmdsS0tQa25YU1o1b1VBNFcwcEFpWkt2U3l5TUV1UzlOdHNhNnJOajlOUzZxd1E9CnRydXN0ZWQgY29tbWVudDogdGltZXN0YW1wOjE3OTgyMjkwODIJZmlsZTpTb25vc2NfMC4xLjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS4wCk1sNXpoZUNQeW43Sk4vU3p6dzVBaHdRT0tvU3BKYUkvOTFXNFByYXFmUnMvZ0FtMHRzZU5rQWlVN3J0ZlhxdHNHbWdSZzZMQUxRN3o5QVpUd0hHbEFBPT0K"
+      "url": "https://github.com/archangel-irk/sonos-pi/releases/download/windows-v0.1.1/Sonosc_0.1.1_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNvbm9zYyAwLjEuMQpSVVRXZFB3a1FjWkdqaW85MkRaUzlNWUxtcTMzUHd6K21tdVdBWHRxc1ZtbmgwQzcvMDYyRVJPN2JMNHAxT0hZWmZJQ3BiTysxZk9YN09Bb0FHMzVHMnh6Y1VoMkEvRFl5UVE9CnRydXN0ZWQgY29tbWVudDogdGltZXN0YW1wOjE3OTgyMjk2MjAJZmlsZTpTb25vc2NfMC4xLjFfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS4xCnl2Q00vT2R0eHl6anVxdDB5RlRTOCtKNFNXWHNKVnVaWHl1K2dsalZDamRMb1VYT1BhZWdoU1BwMDJyT1JBc2FMR0FkeVV3dHlhdWdVbDZmSUQzcERRPT0K"
     }
   }
 }
