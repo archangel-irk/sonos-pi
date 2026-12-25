@@ -34,6 +34,7 @@ class PcSource(Source):
         super().__init__(on_change)
         self._pairing = pairing
         self._on_pick = on_pick
+        self._said = None
         self._link = None       # the PC that is connected now
         self._screen = None     # what the PC should know about our screen
         self._screen_lock = threading.Lock()  # guards the two lines above
@@ -137,6 +138,8 @@ class PcSource(Source):
         kind = message["type"]
         if kind == "state":
             running = bool(message["running"])
+            self._say("Spotify " + ("is playing" if running and message["playing"] else
+                                    "is paused" if running else "is closed"))
             self._update(online=running, playing=running and bool(message["playing"]),
                          volume=_percent(message["volume"]), muted=bool(message["muted"]))
         elif kind == "cover":
@@ -152,6 +155,12 @@ class PcSource(Source):
         elif kind == "ping":
             link.send(type="pong")
         # Anything else is from a newer program that knows more than we do.
+
+    def _say(self, message):
+        """The state comes with every step of the volume, the journal needs only the news."""
+        if message != self._said:
+            print(message)
+            self._said = message
 
 
 def _percent(value):
