@@ -128,7 +128,7 @@ export function VolumeRing({ sound, onChange, children }: Props) {
             y1={-132}
             y2={-141}
             transform={`rotate(${angleOf(tick)})`}
-            style={{ "--knob": knobColor(Math.max(tick, 1)), "--tick": tick } as CSSProperties}
+            style={{ "--knob": knobColor(Math.max(tick, 1)) } as CSSProperties}
           />
         ))}
         {volume !== null && (

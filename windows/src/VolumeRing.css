@@ -31,24 +31,13 @@
   stroke-width: 2.5;
   stroke-linecap: round;
   opacity: 0.2;
-  transition: opacity 160ms;
-  /* Once, when the window opens, the ring fills up to the volume: that says what it is. */
-  animation: tick-lights-up 200ms calc(var(--tick) * 4ms) backwards;
 
   &.is-lit { opacity: 1; }
 }
 
 .ring.is-quiet .tick { stroke: #fff; }
 
-@keyframes tick-lights-up {
-  from { opacity: 0.2; }
-}
-
-.ring-hand,
-.ring-number {
-  transition: transform 120ms ease-out;
-}
-
+/* The hand has no transition on purpose: it shows the volume as it is, exactly under the finger. */
 .ring-hand {
   transform: rotate(var(--angle));
   stroke: var(--accent);
@@ -75,11 +64,6 @@
   touch-action: none;
 
   &:active { cursor: grabbing; }
-}
-
-/* A hand that is dragged must be exactly under the finger. */
-.ring:has(.ring-grip:active, .ring-screen:active) :is(.ring-hand, .ring-number, .tick) {
-  transition: none;
 }
 
 .ring-focus {
