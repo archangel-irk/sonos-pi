@@ -122,6 +122,18 @@ class OneSpeaker(WithoutWaiting):
         time.sleep(0.15)
         self.assertEqual(self.seen[-1].volume, 25)
 
+    def test_the_screen_does_not_wait_for_the_network(self):
+        self.soon(lambda: self.seen and self.seen[-1].volume == 20)
+        while_it_asks = []
+
+        def slow(steps):
+            while_it_asks.append(self.seen[-1].volume)
+            return 27  # the speaker knows better
+
+        with mock.patch.object(self.device, "set_relative_volume", slow):
+            self.speaker.change_volume(5)
+        self.assertEqual((while_it_asks, self.seen[-1].volume), ([25], 27))
+
     def test_phone_right_after_the_knob(self):
         with mock.patch.object(sonos, "CHECK_EVERY", 60):
             self.device.report()  # from here on it waits a minute

@@ -13,6 +13,8 @@ speakers at home, and Spotify on a Windows PC.
 - Of the Sonos speakers it follows the one that was started last, or only the one that is pinned in
   the program on the PC.
 - Either source may be switched off: the controller waits for it and finds it again by itself.
+- The volume is a control and not a show: the ring, the number and the light go together with the
+  knob and never move by themselves.
 - A new PC has to be allowed once: its name appears on the screen, turn the knob to the right.
 
 ## How the code is laid out

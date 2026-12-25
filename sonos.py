@@ -57,14 +57,19 @@ class SonosSpeaker(Source):
     def change_volume(self, steps):
         """Called from the knob's thread."""
         SonosSpeaker._knob_is_right_until = time.monotonic() + KNOB_IS_RIGHT_FOR
+        before = self._playback
+        if before.volume is not None:
+            # The screen turns together with the knob, it does not wait for the network.
+            self._update(volume=max(0, min(100, before.volume + steps)), muted=False)
         try:
             target = self._target()
-            if self._playback.muted:
+            if before.muted:
                 target.mute = False  # a new volume does not unmute a speaker by itself
             volume = target.set_relative_volume(steps)
         except Exception as error:
             print("Volume not changed: {}".format(describe(error)))
             SonosSpeaker._knob_is_right_until = 0.0
+            self._update(volume=before.volume, muted=before.muted)
             return
         SonosSpeaker._knob_is_right_until = time.monotonic() + KNOB_IS_RIGHT_FOR
         self._update(volume=volume, muted=False)

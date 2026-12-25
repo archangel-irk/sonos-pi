@@ -2,7 +2,10 @@
 colours of the knob. The window on the PC has the same ring.
 
 It appears when the knob is turned and goes away when it rests, then the cover has the screen for
-itself. Time comes as an argument, so a test or a page in a browser needs no clock.
+itself. Only the light of it comes and goes softly. The hand, the ticks and the number never move by
+themselves: in each frame they show the volume as it is, or the knob would feel out of control.
+
+Time comes as an argument, so a test or a page in a browser needs no clock.
 
 Nothing here knows about the hardware, so it can be looked at on any computer:
 
@@ -20,8 +23,7 @@ import picture
 STAYS_FOR = 2.0      # seconds after the last turn
 COMES_IN = 0.25      # seconds from the bare cover to the ring
 GOES_IN = 0.7        # seconds back to the bare cover
-FOLLOWS_IN = 0.05    # seconds in which the hand makes two thirds of its way to a new volume
-EVERY = 1 / 30       # seconds between two frames while something moves
+EVERY = 1 / 30       # seconds between two frames while it comes or goes
 
 # Volumes lie on the ring like hours on a clock face. It is open at the bottom, where the icon is.
 OPEN = 40            # degrees from the bottom to volume 0, and to volume 100 on the other side
@@ -37,7 +39,6 @@ class VolumeRing:
     def __init__(self):
         self._until = -math.inf  # it stays until then
         self._strength = 0.0     # 0: only the cover, 1: all of the ring
-        self._hand = None        # the volume the hand points at while it moves to the real one
         self._drawn_at = 0.0
         self._face = None
         self._drawn = None       # the ring in full strength, and what is on it
@@ -55,21 +56,17 @@ class VolumeRing:
         else:
             self._strength = max(0, self._strength - passed / GOES_IN)
         if volume is None or self._strength == 0:
-            self._strength, self._hand = 0, None  # next time the hand begins where the volume is
+            self._strength = 0
             return cover, math.inf
 
-        if self._hand is None or abs(volume - self._hand) < 0.3:
-            self._hand = volume
-        self._hand += (volume - self._hand) * (1 - math.exp(-passed / FOLLOWS_IN))
         image = Image.blend(cover, self._full(cover, volume, muted, source), self._strength)
-        is_still = self._hand == volume and self._strength == 1
-        return image, self._until - now if is_still else EVERY
+        return image, self._until - now if self._strength == 1 else EVERY
 
     def _full(self, cover, volume, muted, source):
         """The ring in full strength. While it only fades, this is always the same picture."""
         if self._face is None or self._face.cover is not cover or self._face.muted != muted:
             self._face, self._shows = _Face(cover, muted), None
-        shows = self._hand, volume, source
+        shows = volume, source
         if self._shows != shows:
             self._drawn, self._shows = self._face.draw(*shows), shows
         return self._drawn
@@ -86,10 +83,9 @@ class _Face:
         self._unlit = _mix(ring, UNLIT * tint, TICK_COVERS)
         self._lit = self._unlit if muted else _mix(ring, tint, TICK_COVERS)
 
-    def draw(self, hand, volume, source):
-        """hand: a volume, not always a whole one."""
-        ring = numpy.where((TICK < hand)[:, None], self._lit, self._unlit)
-        beside = (VOLUME - hand) * STEP
+    def draw(self, volume, source):
+        ring = numpy.where((TICK < volume)[:, None], self._lit, self._unlit)
+        beside = (VOLUME - volume) * STEP  # the hand
         near = numpy.flatnonzero(abs(beside) < 3)
         covers = _line(beside[near], RADIUS[near], 99, 116, 3.6)
         ring[near] = _mix(ring[near], _tint(volume, self.muted), covers)
