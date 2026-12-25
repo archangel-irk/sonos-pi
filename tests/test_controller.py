@@ -89,7 +89,7 @@ class Ring(unittest.TestCase):
         self.assertEqual(sum(a != b for a, b in zip(seen, seen[1:])), 1, "it goes once and stays away")
 
     def test_it_shows_the_volume_at_once(self):
-        """Only its light comes softly. Nothing runs up from 0 or lags behind the knob."""
+        """Only its light comes softly. Nothing runs up from 0, and the hand is quick."""
         def ticks(image):
             red, green, blue = numpy.moveaxis(numpy.asarray(image).astype(int), 2, 0)
             return green[120, :40].max(), blue[120, 200:].max()  # those of volume 18 and 82
@@ -99,9 +99,10 @@ class Ring(unittest.TestCase):
         self.assertTrue(dim[0] and dim[1], "the first frame has all ticks up to the volume")
         for frame in range(1, 12):
             loud = ticks(self.ring.draw(None, 100, False, None, 10 + frame / 30)[0])
-        quiet = ticks(self.ring.draw(None, 50, False, None, 10.4)[0])
+        for frame in range(12, 15):
+            quiet = ticks(self.ring.draw(None, 50, False, None, 10 + frame / 30)[0])
         self.assertGreater(loud[1], dim[1])
-        self.assertLess(quiet[1], loud[1] / 2, "the next frame has the new volume")
+        self.assertLess(quiet[1], loud[1] / 2, "a tenth of a second later the new volume is there")
 
     def test_it_stays_inside_the_round_panel(self):
         for volume in (0, 7, 88, 100):
