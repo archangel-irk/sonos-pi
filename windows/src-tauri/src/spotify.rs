@@ -16,9 +16,10 @@ use crate::volume::SpotifyVolume;
 
 /// Also the longest delay between a click in Spotify and the screen of the controller.
 const LOOK_EVERY: Duration = Duration::from_millis(250);
-/// Spotify needs a moment to do what a button said. Whoever clicked is watching, so look closely.
-const AFTER_A_BUTTON_LOOK_EVERY: Duration = Duration::from_millis(50);
-const AFTER_A_BUTTON_LOOK_FOR: Duration = Duration::from_millis(1500);
+/// After a button, because Spotify needs a moment to do what it said, and whoever clicked is watching.
+/// And while the volume changes: somebody pulls the slider, and the controller should follow smoothly.
+const LOOK_CLOSELY_EVERY: Duration = Duration::from_millis(50);
+const LOOK_CLOSELY_FOR: Duration = Duration::from_millis(1500);
 
 pub enum Command {
     /// The knob was turned: that many steps more or less.
@@ -66,7 +67,7 @@ fn run(ui: &Ui, commands: &Receiver<Command>, controller: &SyncSender<ToControll
 
     loop {
         let pause = if Instant::now() < look_closely_until {
-            AFTER_A_BUTTON_LOOK_EVERY
+            LOOK_CLOSELY_EVERY
         } else {
             cover.look_again_after().unwrap_or(LOOK_EVERY)
         };
@@ -83,7 +84,7 @@ fn run(ui: &Ui, commands: &Receiver<Command>, controller: &SyncSender<ToControll
                 Command::SetVolume(level) => volume.set(level)?,
                 Command::Press(button) => {
                     press(button, controller);
-                    look_closely_until = Instant::now() + AFTER_A_BUTTON_LOOK_FOR;
+                    look_closely_until = Instant::now() + LOOK_CLOSELY_FOR;
                 }
                 Command::ReportAgain => {
                     reported = None;
@@ -99,6 +100,9 @@ fn run(ui: &Ui, commands: &Receiver<Command>, controller: &SyncSender<ToControll
             None => state.playing = false,
         }
         let (level, muted) = volume.read()?.unzip();
+        if level != state.volume {
+            look_closely_until = Instant::now() + LOOK_CLOSELY_FOR;
+        }
         state.volume = level;
         state.muted = muted.unwrap_or(false);
         // When the outbox is full, `reported` stays old and the next look tries again.

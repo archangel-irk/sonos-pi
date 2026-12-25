@@ -10,6 +10,7 @@ thing, however long it is, and the newest version first.
 - Choose what the controller shows: Spotify, Sonos or what was started last, and which of the Sonos speakers
 - Choose a screen saver for the controller and set it up; a click shows it there at once
 - Updates have a page of their own, and none is installed any more without your click
+- The controller follows smoothly when the volume is changed in Spotify or in the mixer of Windows
 
 ## 0.1.3
 
