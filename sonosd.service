@@ -4,13 +4,16 @@ After=network-online.target multi-user.target
 
 [Service]
 Type=simple
-ExecStart=/home/konstantin/sonos-pi/init.py
+ExecStart=/home/konstantin/sonos-venv/bin/python /home/konstantin/sonos-pi/init.py
 Restart=on-failure
 RestartSec=3
 User=konstantin
 Group=konstantin
 # Otherwise you will not see any log messages until the buffer is flushed.
 Environment=PYTHONUNBUFFERED=1
+# lgpio, behind RPi.GPIO on current kernels, keeps a small file in its working folder.
+RuntimeDirectory=sonosd
+Environment=LG_WD=/run/sonosd
 
 [Install]
 WantedBy=multi-user.target

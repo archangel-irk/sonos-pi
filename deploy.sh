@@ -33,6 +33,9 @@ rsync -rlpc --itemize-changes "$TMP/" "$HOST:$DEST/"
 ssh "$HOST" "bash -s" <<'PI'
 set -e
 cd /home/konstantin/sonos-pi
+VENV=/home/konstantin/sonos-venv
+[ -d "$VENV" ] || python3 -m venv --system-site-packages "$VENV"
+"$VENV/bin/pip" install -q --disable-pip-version-check -r requirements.txt
 if ! cmp -s sonosd.service /etc/systemd/system/sonosd.service; then
   sudo cp sonosd.service /etc/systemd/system/sonosd.service
   sudo systemctl daemon-reload

@@ -1,0 +1,6 @@
+# For Raspberry Pi OS on Debian 13 (Python 3.13). RPi.GPIO comes from the system package
+# python3-rpi-lgpio: the original RPi.GPIO cannot detect edges on current kernels.
+soco==0.33.2
+st7789==1.0.1
+pimoroni-ioexpander==1.0.1
+pillow==13.0.0

@@ -1,8 +1,7 @@
 import time
 import threading
-import RPi.GPIO as GPIO
 from PIL import Image, ImageDraw, ImageFont
-import ST7789 as ST7789
+import st7789 as ST7789
 
 # GPIO.setmode(GPIO.BCM)
 
