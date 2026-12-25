@@ -18,7 +18,7 @@ fi
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-git archive "$REV" -- . ':(exclude)covers' ':(exclude)windows' ':(exclude)__pycache__' | tar -x -C "$TMP"
+git archive "$REV" -- . ':(exclude)windows' ':(exclude)__pycache__' | tar -x -C "$TMP"
 chmod 755 "$TMP" "$TMP"/init.py "$TMP"/*.sh
 echo "$REV" > "$TMP/DEPLOYED"
 
