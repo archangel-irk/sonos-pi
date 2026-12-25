@@ -4,8 +4,9 @@ A volume knob with a round screen, on a Raspberry Pi Zero 2 W. It serves two sou
 speaker, and Spotify on a Windows PC.
 
 - What was started last is on the screen, and the knob changes the volume of what is on the screen.
-- The screen shows the cover, the volume and an icon of the source. It goes dark after five minutes
-  of silence and stays on while music plays.
+- The screen shows the cover, the volume and an icon of the source.
+- After five minutes of silence a screen saver starts: falling glyphs, a clock of nixie tubes, an
+  oscilloscope. After an hour the screen goes dark. All of it can be changed on the PC.
 - The light in the knob always shows the volume: red is silence, then green, cyan, blue, violet.
   It is bright while the knob is turned and dim the rest of the time.
 - Either source may be switched off: the controller waits for it and finds it again by itself.
@@ -27,7 +28,12 @@ Start with `init.py`, it is short and names every part. Then take any file, each
 | `chooser.py` | decides which source is on the screen | rules without threads or hardware, easy to test |
 | `covers.py` | gets a cover ready for the screen | a cache in memory |
 | `picture.py` | draws one frame | Pillow, smooth edges, no hardware |
-| `display.py` | puts frames on the panel, turns it off | one thread owns the device, sending only what changed |
+| `schedule.py` | the rules: cover, saver or darkness | time as an argument, so a test needs no waiting |
+| `display.py` | draws what the rules say | a thread with a condition, an even tempo for moving pictures |
+| `panel.py` | sends pictures to the round screen | one thread owns the device, sending only what changed |
+| `savers/` | the screen savers, start with `savers/__init__.py` | drawing with whole arrays (numpy) |
+| `settings.py` | what was chosen on the PC | taking only what makes sense from outside |
+| `mirror.py` | shows the window on the PC what is on the round screen | working only while somebody looks |
 | `volume_knob.py` | reads turns, sets the LEDs | interrupts, a lock around a shared bus |
 | `colors.py` | the colour for a volume | the colour wheel (HSV) |
 | `knob_light.py` | how bright the light is and when | a small animation in a thread |
@@ -46,6 +52,7 @@ The program on the PC is in [windows/](windows/README.md), written in Rust.
 - Tests, on any computer, no Raspberry Pi and no speaker needed:
   `pip install -r requirements-dev.txt`, then `python3 -m unittest discover tests`
 - One frame as a picture: `python3 picture.py cover.jpg 35 frame.png`
+- A saver as a sheet of pictures or a film: `python3 -m savers.preview matrix sheet.png`
 - `hardware_test.py`, on the Pi with `sonosd` stopped: the real screen and knob without a speaker.
 - `./deploy.sh` sends the last commit to the Pi, installs `requirements.txt` and restarts `sonosd`.
 - `SONOS_SPEAKER="Kitchen" python3 init.py` follows another speaker.

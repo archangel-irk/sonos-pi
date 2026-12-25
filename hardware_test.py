@@ -21,7 +21,7 @@ with Image.open(pathlib.Path(__file__).with_name("cover.jpg")) as opened:
 
 def show():
     knob_light.show(volume)
-    display.show(cover, volume, source="pc" if volume // 10 % 2 else "sonos", stay_on=False)
+    display.show(cover, volume, source="pc" if volume // 10 % 2 else "sonos", is_playing=True)
 
 
 def turned(steps):

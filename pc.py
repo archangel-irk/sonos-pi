@@ -3,19 +3,33 @@
 The PC calls the controller, not the other way round: so nothing has to be opened in the firewall
 of Windows, and a PC that is switched off is simply a connection that is not there.
 
-    From the PC                                            To the PC
-    hello  name, token        always the first message     welcome  token   (a new one, or null)
-    state  running, playing, volume, muted                 waiting          ask a person at the knob
-    cover  image              base64 or null               refused
-    show   source             "auto", "pc" or "sonos"      volume   steps   the knob was turned
-    log    text               for our journal              screen   source, manual, online, speaker
-    ping                      every ten seconds            pong
+    From the PC
+    hello     name, token                      always the first message
+    state     running, playing, volume, muted
+    cover     image                            base64 or null
+    show      source                           "auto", "pc" or "sonos"
+    settings  saver, saver_after, dark_after, options    see settings.py; only what is new is enough
+    try_out   saver                            show it for a minute, null: enough
+    watch     on                               the window is open: send what is on our screen
+    log       text                             for our journal
+    ping                                       every ten seconds
+
+    To the PC
+    welcome   token                            a new one, or null: the old one is good
+    waiting                                    for the person at the knob
+    refused
+    volume    steps                            the knob was turned
+    screen    source, manual, online, speaker, now
+    settings  saver, saver_after, dark_after, savers     with all their options, to choose from
+    mirror    image                            a JPEG in base64, null: our screen is dark
+    pong
 """
 import base64
 import socket
 import threading
 
 import covers
+import savers
 from link import Link
 from source import Source
 
@@ -29,15 +43,21 @@ LONGEST_MESSAGE = 4 * 1024 * 1024  # a cover is by far the largest
 
 
 class PcSource(Source):
-    def __init__(self, pairing, on_change, on_pick):
-        """on_pick(name): somebody chose a source on the PC."""
+    def __init__(self, pairing, on_change, on_pick, on_settings, on_try_out, on_watch):
+        """The last four are called when somebody uses the program on the PC:
+
+        on_pick(source), on_settings(values), on_try_out(saver), on_watch(on).
+        """
         super().__init__(on_change)
         self._pairing = pairing
         self._on_pick = on_pick
+        self._on_settings = on_settings
+        self._on_try_out = on_try_out
+        self._on_watch = on_watch
         self._said = None
         self._link = None       # the PC that is connected now
-        self._screen = None     # what the PC should know about our screen
-        self._screen_lock = threading.Lock()  # guards the two lines above
+        self._facts = {}        # what the PC should know about us: {"screen": {...}, "settings": {...}}
+        self._facts_lock = threading.Lock()  # guards the two lines above
         self._strangers = threading.BoundedSemaphore(STRANGERS_AT_ONCE)
 
     def run(self, port=PORT):
@@ -61,14 +81,23 @@ class PcSource(Source):
         if link is not None:
             link.send(type="volume", steps=steps)
 
-    def tell_screen(self, **screen):
-        """What is on our screen, so that the program can show the same."""
-        with self._screen_lock:
-            if screen == self._screen:
+    def tell(self, kind, **fact):
+        """kind: "screen" or "settings". The program shows them, also if it connects only later."""
+        with self._facts_lock:
+            if fact == self._facts.get(kind):
                 return  # called for every step of the knob, and it is news only sometimes
-            self._screen = screen
+            self._facts[kind] = fact
             if self._link is not None:
-                self._link.send(type="screen", **screen)
+                self._link.send(type=kind, **fact)
+
+    def show(self, picture):
+        """The picture of our screen for the window, see mirror.py. Return False if it did not go out."""
+        link = self._link
+        # While an older picture is still on its way, this one would only make everything late.
+        if link is None or not link.is_free():
+            return False
+        link.send(type="mirror", image=picture and base64.b64encode(picture).decode())
+        return True
 
     def _talk(self, connection, address):
         """One connection from its first message to its end."""
@@ -92,11 +121,12 @@ class PcSource(Source):
             print("Connection with {} is over: {!r}".format(address, error))
         finally:
             link.close()
-            with self._screen_lock:
+            with self._facts_lock:
                 was_the_pc = self._link is link
                 if was_the_pc:
                     self._link = None
             if was_the_pc:
+                self._on_watch(False)
                 self._update(online=False, playing=False)
 
     def _let_in(self, link):
@@ -126,10 +156,10 @@ class PcSource(Source):
 
     def _become(self, link):
         """From now on this link is the PC. The newest wins: the old one may be dead already."""
-        with self._screen_lock:
+        with self._facts_lock:
             old, self._link = self._link, link
-            if self._screen is not None:
-                link.send(type="screen", **self._screen)
+            for kind, fact in self._facts.items():
+                link.send(type=kind, **fact)
         if old is not None:
             old.drop()
 
@@ -146,14 +176,28 @@ class PcSource(Source):
             self._update(cover=covers.from_spotify(base64.b64decode(image)) if image else None)
         elif kind == "show":
             self._on_pick(str(message["source"]))
-            # Always an answer, even if the choice changed nothing: the menu on the PC already
-            # shows what was clicked, and this puts it right.
-            link.send(type="screen", **self._screen)
+            self._answer(link, "screen")
+        elif kind == "settings":
+            self._on_settings(message)
+            self._answer(link, "settings")
+        elif kind == "try_out":
+            saver = message["saver"]
+            if saver is None or saver in savers.NAMES:
+                self._on_try_out(saver)
+        elif kind == "watch":
+            self._on_watch(bool(message["on"]))
         elif kind == "log":
             print("PC: {}".format(_printable(message["text"], 500)))
         elif kind == "ping":
             link.send(type="pong")
         # Anything else is from a newer program that knows more than we do.
+
+    def _answer(self, link, kind):
+        """Always an answer, even if the choice changed nothing: the program already shows what was
+        clicked, and this puts it right."""
+        with self._facts_lock:
+            fact = self._facts.get(kind, {})
+        link.send(type=kind, **fact)
 
     def _say(self, message):
         """The state comes with every step of the volume, the journal needs only the news."""

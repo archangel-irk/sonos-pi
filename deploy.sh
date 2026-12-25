@@ -24,7 +24,7 @@ echo "$REV" > "$TMP/DEPLOYED"
 
 python3 - "$TMP" <<'PY'
 import pathlib, sys
-for f in pathlib.Path(sys.argv[1]).glob("*.py"):
+for f in pathlib.Path(sys.argv[1]).rglob("*.py"):
     compile(f.read_text(), f.name, "exec")
 PY
 

@@ -53,8 +53,9 @@ class Connection(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         self.pairing = pairing.Pairing(on_question=lambda: None)
-        self.seen, self.picked = [], []
-        self.source = pc.PcSource(self.pairing, self.seen.append, self.picked.append)
+        self.seen, self.picked, self.watched = [], [], []
+        self.source = pc.PcSource(self.pairing, self.seen.append, self.picked.append,
+                                  self.picked.append, self.picked.append, self.watched.append)
         threading.Thread(target=self.source.run, args=(0,), daemon=True).start()
         self.assertTrue(wait_until(lambda: hasattr(self.source, "port")))
 
@@ -116,15 +117,41 @@ class Connection(unittest.TestCase):
 
     def test_screen_and_choice(self):
         screen = {"type": "screen", "source": "sonos", "manual": False, "online": ["sonos"], "speaker": "Test"}
-        self.source.tell_screen(source="sonos", manual=False, online=["sonos"], speaker="Test")
+        self.source.tell("screen", source="sonos", manual=False, online=["sonos"], speaker="Test")
         program = self.paired()
         self.assertEqual(program.read(), screen)
-        self.source.tell_screen(source="sonos", manual=False, online=["sonos"], speaker="Test")  # no news, no message
+        self.source.tell("screen", source="sonos", manual=False, online=["sonos"], speaker="Test")  # no news, no message
         program.send(type="show", source="pc")
         self.assertEqual(program.read(), screen, "the choice changed nothing, but it is answered")
         self.assertEqual(self.picked, ["pc"])
-        self.source.tell_screen(source="pc", manual=True, online=["pc"], speaker="Test")
+        self.source.tell("screen", source="pc", manual=True, online=["pc"], speaker="Test")
         self.assertEqual(program.read()["source"], "pc")
+
+    def test_settings_and_trying_out(self):
+        self.source.tell("settings", saver="fire", dark_after=60)
+        program = self.paired()
+        answer = {"type": "settings", "saver": "fire", "dark_after": 60}
+        self.assertEqual(program.read(), answer)
+        wish = {"type": "settings", "saver": "matrix"}
+        program.send(**wish)
+        self.assertEqual(program.read(), answer, "nobody took the wish here, and the program sees that")
+        program.send(type="try_out", saver="../../etc/passwd")
+        program.send(type="try_out", saver="nixie")
+        program.send(type="try_out", saver=None)
+        self.assertTrue(wait_until(lambda: len(self.picked) == 3))
+        self.assertEqual(self.picked, [wish, "nixie", None])
+
+    def test_mirror(self):
+        self.assertFalse(self.source.show(b"nobody is there"))
+        program = self.paired()
+        program.send(type="watch", on=True)
+        self.assertTrue(wait_until(lambda: self.watched == [True]))
+        self.assertTrue(self.source.show(b"jpeg"))
+        self.assertEqual(program.read(), {"type": "mirror", "image": base64.b64encode(b"jpeg").decode()})
+        self.assertTrue(wait_until(lambda: self.source.show(None)))
+        self.assertEqual(program.read(), {"type": "mirror", "image": None})
+        program.close()
+        self.assertTrue(wait_until(lambda: self.watched == [True, False]), "nobody looks any more")
 
     def test_cover(self):
         picture = Image.new("RGBA", (300, 300), (0, 0, 0, 0))

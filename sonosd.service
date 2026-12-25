@@ -11,6 +11,8 @@ User=konstantin
 Group=konstantin
 # Otherwise you will not see any log messages until the buffer is flushed.
 Environment=PYTHONUNBUFFERED=1
+# numpy may use all four cores for one multiplication. One is enough, the others have work of their own.
+Environment=OPENBLAS_NUM_THREADS=1
 # lgpio, behind RPi.GPIO on current kernels, keeps a small file in its working folder.
 RuntimeDirectory=sonosd
 Environment=LG_WD=/run/sonosd

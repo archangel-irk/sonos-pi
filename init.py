@@ -14,11 +14,14 @@ import threading
 import display
 import knob_light
 import last_volume
+import mirror
 import picture
+import settings
 import volume_knob
 from chooser import AUTO, Chooser
 from pairing import Pairing
 from pc import PcSource
+from schedule import DARK
 from sonos import SonosSpeaker
 
 SPEAKER_NAME = os.environ.get("SONOS_SPEAKER", "Sonos PC")
@@ -26,6 +29,9 @@ SPEAKER_NAME = os.environ.get("SONOS_SPEAKER", "Sonos PC")
 chooser = Chooser(["sonos", "pc"])
 # Every source reports from its own thread. One at a time, or two reports could mix on the screen.
 lock = threading.Lock()
+
+wishes = settings.load()
+screen_now = DARK
 
 
 def knob_turned(steps):
@@ -54,6 +60,26 @@ def question_changed():
         refresh()
 
 
+def screen_changed(what):
+    global screen_now
+    with lock:
+        screen_now = what
+        refresh()
+
+
+def settings_picked(values):
+    global wishes
+    with lock:
+        wishes = wishes.changed(values)
+        settings.save(wishes)
+        use_settings()
+
+
+def use_settings():
+    display.use(wishes)
+    sources["pc"].tell("settings", **wishes.described())
+
+
 def refresh():
     """Bring the screen, the light and the PC in line with what is true now."""
     playback = chooser.playback
@@ -61,19 +87,21 @@ def refresh():
         knob_light.show(playback.volume, playback.muted)
         last_volume.remember(playback.volume, playback.muted)
     if pairing.asking is not None:
-        display.show(picture.question(pairing.asking), volume=None, source=None, stay_on=True)
+        display.show(picture.question(pairing.asking), volume=None, source=None, is_playing=True)
     elif playback.online:
-        display.show(playback.cover, playback.volume, chooser.shown, stay_on=playback.playing)
+        display.show(playback.cover, playback.volume, chooser.shown, playback.playing)
     else:
         display.turn_off()  # the light stays: it shows the last volume
-    sources["pc"].tell_screen(source=chooser.shown, manual=chooser.manual, online=chooser.online,
-                              speaker=SPEAKER_NAME)
+    sources["pc"].tell("screen", source=chooser.shown, manual=chooser.manual, online=chooser.online,
+                       speaker=SPEAKER_NAME, now=screen_now)
 
 
 pairing = Pairing(on_question=question_changed)
 sources = {
     "sonos": SonosSpeaker(SPEAKER_NAME, on_change=lambda playback: source_changed("sonos", playback)),
-    "pc": PcSource(pairing, on_change=lambda playback: source_changed("pc", playback), on_pick=source_picked),
+    "pc": PcSource(pairing, on_change=lambda playback: source_changed("pc", playback),
+                   on_pick=source_picked, on_settings=settings_picked, on_try_out=display.try_out,
+                   on_watch=mirror.watch),
 }
 
 # systemd stops a service with SIGTERM. As an exception it lets "finally" below do its work.
@@ -82,6 +110,9 @@ signal.signal(signal.SIGTERM, lambda number, frame: sys.exit(0))
 try:
     knob_light.show(*last_volume.load())
     knob_light.start()
+    display.listen(screen_changed)
+    mirror.start(sources["pc"].show)
+    use_settings()
     source_picked(AUTO)  # nothing is known yet: the first state for the screen and for the PC
     volume_knob.listen(knob_turned)
     for name, source in sources.items():

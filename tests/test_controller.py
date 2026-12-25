@@ -2,6 +2,7 @@
 
     python3 -m unittest discover tests
 """
+import io
 import pathlib
 import sys
 import tempfile
@@ -13,6 +14,7 @@ from unittest import mock
 
 from helpers import wait_until
 
+import numpy
 from PIL import Image
 
 import colors
@@ -30,14 +32,14 @@ import sonos
 class FakePanel(mock.MagicMock):
     width = height = 240
 
-    def image_to_data(self, image, rotation):
-        import numpy
-        return numpy.array(image.convert("L"), dtype=numpy.uint16).tobytes()
-
 
 sys.modules["st7789"] = types.SimpleNamespace(
-    ST7789=lambda **settings: FakePanel(), BG_SPI_CS_FRONT=1, ST7789_DISPON=1, ST7789_DISPOFF=0)
+    ST7789=lambda **settings: FakePanel(), BG_SPI_CS_FRONT=1,
+    ST7789_DISPON=1, ST7789_DISPOFF=0, ST7789_MADCTL=2)
 import display
+import mirror
+import panel
+import schedule
 
 
 class Colors(unittest.TestCase):
@@ -122,34 +124,121 @@ class Knob(unittest.TestCase):
         time.sleep(0.05)  # the last one is read, let it be reported
 
 
-class Display(unittest.TestCase):
-    def lit(self):
-        return display._is_on
+class FakeSaver:
+    FPS = 50
+    started = 0
 
-    def test_dark_after_silence_and_awake_again(self):
-        with mock.patch.object(display, "OFF_AFTER", 0.2):
-            display.show(None, 10, "sonos", stay_on=False)
-            self.assertTrue(wait_until(self.lit))
-            self.assertTrue(wait_until(lambda: not self.lit()))
-            display.wake()
-            self.assertTrue(wait_until(self.lit))
-            display.show(None, 10, "sonos", stay_on=True)
-            time.sleep(0.4)
-            self.assertTrue(self.lit(), "music is playing")
-            display.turn_off()
-            self.assertTrue(wait_until(lambda: not self.lit()))
-            display.wake()
-            time.sleep(0.1)
-            self.assertFalse(self.lit(), "there is nothing to show")
+    def __init__(self):
+        FakeSaver.started += 1
+        self.asked = []
+
+    def frame(self, seconds):
+        self.asked.append(seconds)
+        return numpy.full((240, 240), len(self.asked), numpy.uint16)
+
+
+class Display(unittest.TestCase):
+    def setUp(self):
+        self.saver = FakeSaver()
+        self.told = []
+        for patch in (mock.patch.object(display.savers, "find", lambda name: lambda **options: self.saver),
+                      mock.patch.object(schedule, "AFTER_A_TURN", 0.1)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        display.listen(self.told.append)
+        self.minutes(saver=None, saver_after=5, dark_after=0)
+        display.try_out(None)  # the test before may have started it for a minute
+        display.turn_off()
+        self.assertTrue(wait_until(self.dark))
+        self.told.clear()
+        self.addCleanup(display.turn_off)
+
+    def dark(self):
+        return not panel._is_on
+
+    def lit(self):
+        return panel._is_on
+
+    def minutes(self, options=None, **settings):
+        display.use(types.SimpleNamespace(**settings, options_of=lambda saver: options or {}))
+
+    def test_cover_then_saver_then_dark(self):
+        self.minutes(saver="fake", saver_after=0.1 / 60, dark_after=0.4 / 60)
+        display.show(None, 10, "sonos", is_playing=True)
+        self.assertTrue(wait_until(self.lit))
+        time.sleep(0.2)
+        self.assertEqual(self.told, ["cover"], "music is playing")
+        display.show(None, 10, "sonos", is_playing=False)
+        self.assertTrue(wait_until(self.dark))
+        self.assertEqual(self.told, ["cover", "saver", "dark"])
+        display.wake()
+        self.assertTrue(wait_until(self.lit))
+        self.assertTrue(wait_until(self.dark))
+        self.assertEqual(self.told[3:], ["cover", "saver", "dark"], "the knob starts it again")
+
+    def test_frames_come_in_even_steps(self):
+        display.try_out("fake")
+        self.assertTrue(wait_until(lambda: len(self.saver.asked) > 10))
+        display.try_out(None)
+        steps = numpy.diff(self.saver.asked[:10])
+        self.assertTrue(numpy.allclose(steps, 1 / FakeSaver.FPS, atol=0.01), steps)
+
+    def test_a_new_option_goes_on_from_the_same_moment(self):
+        rest = dict(saver=None, saver_after=5, dark_after=0)
+        self.minutes(**rest)
+        display.try_out("fake")
+        self.assertTrue(wait_until(lambda: len(self.saver.asked) > 5))
+        old, self.saver = self.saver, FakeSaver()
+        self.minutes(options={"color": "red"}, **rest)
+        self.assertTrue(wait_until(lambda: self.saver.asked))
+        self.assertAlmostEqual(self.saver.asked[0], old.asked[-1], delta=0.1)
+
+    def test_mirror(self):
+        sent = []
+        mirror.watch(True)
+        self.addCleanup(mirror.watch, False)
+        with mock.patch.object(mirror, "EVERY", 0.001):
+            thread = threading.Thread(target=mirror._loop, args=(lambda picture: sent.append(picture) or len(sent) > 1,),
+                                      daemon=True)
+            thread.start()
+            self.assertTrue(wait_until(lambda: len(sent) == 2))
+            self.assertEqual(sent, [None, None], "dark, and once more because the first did not go out")
+            red = Image.new("RGB", (240, 240), (255, 0, 0))
+            display.show(red, None, None, is_playing=True)
+            self.assertTrue(wait_until(lambda: len(sent) == 3))
+            time.sleep(0.05)
+            self.assertEqual(len(sent), 3, "the same picture is not sent again")
+        with Image.open(io.BytesIO(sent[2])) as image:
+            red, green, blue = image.getpixel((120, 120))
+            self.assertTrue(red > 240 and green < 15 and blue < 15)
+
+    def test_nothing_to_show(self):
+        display.show(None, 10, "sonos", is_playing=True)
+        self.assertTrue(wait_until(self.lit))
+        display.turn_off()
+        self.assertTrue(wait_until(self.dark))
+        display.wake()
+        time.sleep(0.05)
+        self.assertTrue(self.dark())
 
     def test_only_the_number_is_sent(self):
-        display.show(None, 11, "sonos", stay_on=True)
+        display.show(None, 11, "sonos", is_playing=True)
         self.assertTrue(wait_until(self.lit))
-        display._panel.set_window.reset_mock()
-        display.show(None, 12, "sonos", stay_on=True)
-        self.assertTrue(wait_until(lambda: display._panel.set_window.called))
-        left, top, right, bottom = display._panel.set_window.call_args.args
+        time.sleep(0.05)
+        panel._panel.set_window.reset_mock()
+        display.show(None, 12, "sonos", is_playing=True)
+        self.assertTrue(wait_until(lambda: panel._panel.set_window.called))
+        left, top, right, bottom = panel._panel.set_window.call_args.args
         self.assertLess((right - left) * (bottom - top), 240 * 240 / 10)
+
+    def test_a_broken_saver_does_not_end_the_thread(self):
+        self.saver.frame = mock.Mock(side_effect=ZeroDivisionError)
+        with mock.patch("builtins.print"):
+            display.try_out("fake")
+            self.assertTrue(wait_until(lambda: self.saver.frame.called))
+            display.show(None, 5, "sonos", is_playing=True)
+            display.try_out(None)
+            self.assertTrue(wait_until(self.lit))
 
 
 class FakeSpeaker:

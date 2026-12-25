@@ -38,6 +38,10 @@ class Link:
         """Never waits: the caller may be the knob's thread, and the network can be slow."""
         self._outbox.put(message)
 
+    def is_free(self):
+        """True: everything was sent. A picture that can be left out is not put into a queue."""
+        return self._outbox.empty()
+
     def close(self):
         """Send what is still waiting, then hang up."""
         self._outbox.put(None)
