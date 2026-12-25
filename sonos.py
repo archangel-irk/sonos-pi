@@ -6,6 +6,7 @@ https://docs.python-soco.com
 """
 import queue
 import time
+from dataclasses import replace
 
 import soco
 import soco.events
@@ -27,13 +28,17 @@ KNOB_IS_RIGHT_FOR = 2  # seconds
 
 
 class SonosSpeaker(Source):
-    def __init__(self, device, on_change):
+    # One for all speakers: when the knob turns a group, each of them would ask its leader at every step.
+    _knob_is_right_until = 0.0
+
+    def __init__(self, name, device, on_change, started_at=0):
+        """started_at: when its music was started, if we knew it before it was gone for a while."""
         super().__init__(on_change)
-        self.name = device.player_name
+        self._playback = replace(self._playback, started_at=started_at)
+        self.name = name
         self.whole_group = False  # the knob is for all speakers that play the same
         self._device = device
         self._events = queue.Queue()
-        self._knob_is_right_until = 0.0
 
     def run(self):
         """Follow the speaker. Returns when it is gone."""
@@ -51,7 +56,7 @@ class SonosSpeaker(Source):
 
     def change_volume(self, steps):
         """Called from the knob's thread."""
-        self._knob_is_right_until = time.monotonic() + KNOB_IS_RIGHT_FOR
+        SonosSpeaker._knob_is_right_until = time.monotonic() + KNOB_IS_RIGHT_FOR
         try:
             target = self._target()
             if self._playback.muted:
@@ -59,9 +64,9 @@ class SonosSpeaker(Source):
             volume = target.set_relative_volume(steps)
         except Exception as error:
             print("Volume not changed: {}".format(describe(error)))
-            self._knob_is_right_until = 0.0
+            SonosSpeaker._knob_is_right_until = 0.0
             return
-        self._knob_is_right_until = time.monotonic() + KNOB_IS_RIGHT_FOR
+        SonosSpeaker._knob_is_right_until = time.monotonic() + KNOB_IS_RIGHT_FOR
         self._update(volume=volume, muted=False)
 
     def _follow(self):
@@ -78,10 +83,12 @@ class SonosSpeaker(Source):
             # subscribed. Without this number we would wait for its events until the next day.
             starts = device.boot_seqnum
             failures = 0
-            while device.boot_seqnum == starts and all(one.is_subscribed for one in subscriptions):
+            while True:
                 self._wait(TRY_AGAIN_AFTER if failures else CHECK_EVERY)
                 try:
                     self._look()
+                    if device.boot_seqnum != starts or not all(one.is_subscribed for one in subscriptions):
+                        return
                     failures = 0
                 except Exception:
                     failures += 1

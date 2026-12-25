@@ -12,7 +12,7 @@ import functools
 import math
 
 import numpy
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 import colors
 import picture
@@ -76,7 +76,7 @@ class VolumeRing:
 
 
 class _Face:
-    """The darkened cover with its ticks, ready for any volume: the Pi has no time to begin anew for each."""
+    """The cover with its ticks, ready for any volume: the Pi has no time to begin anew for each."""
 
     def __init__(self, cover, muted):
         self.cover, self.muted = cover, muted
@@ -97,7 +97,9 @@ class _Face:
         pixels = self._pixels.copy()
         pixels[ROWS, COLUMNS] = ring
         image = Image.fromarray(pixels)
-        _paste(image, (150, 150, 150) if self.muted else (255, 255, 255), _number(volume), picture.SIZE / 2)
+        number, shadow = _number(volume)
+        _paste(image, (0, 0, 0), shadow, picture.SIZE / 2)
+        _paste(image, (180, 180, 180) if self.muted else (255, 255, 255), number, picture.SIZE / 2)
         if source is not None:
             _paste(image, picture.icon(source), picture.icon(source), ICON_AT)
         return image
@@ -129,11 +131,14 @@ def _paste(image, what, mask, height):
     image.paste(what, (round((picture.SIZE - mask.width) / 2), round(height - mask.height / 2)), mask)
 
 
-@functools.lru_cache(maxsize=20)
+@functools.cache
 def _number(volume):
-    mask = Image.new("L", (170, 80))
-    ImageDraw.Draw(mask).text((85, 40), str(volume), anchor="mm", font=FONT, fill=255)
-    return mask
+    """Where the number is, and where its shadow."""
+    number = Image.new("L", (210, 120))
+    ImageDraw.Draw(number).text((105, 60), str(volume), anchor="mm", font=FONT, fill=255)
+    # Something so soft can be blurred at a third of its size, that is much faster.
+    shadow = number.reduce(3).filter(ImageFilter.GaussianBlur(3)).point(lambda light: min(light * 2.2, 200))
+    return number, shadow.resize(number.size)
 
 
 # Only the pixels near the edge matter. For each of them: where it is, and which tick is the nearest.
@@ -148,8 +153,9 @@ TICK_COVERS = _line((VOLUME - TICK) * STEP, RADIUS, 103.5, 113.5, 2.5)
 
 TINTS = numpy.array([_tint(max(volume, 1)) for volume in range(101)])
 GREY = numpy.float32(0.8)
-# How much of its light the cover loses: more at the edge, where thin ticks have to be seen on it.
-SHADE = Image.fromarray((255 * (0.55 + 0.33 * ((_radius - 60) / 45).clip(0, 1))).astype(numpy.uint8))
+# How much of its light the cover loses: nothing in the middle, all of it under the ticks. A cover that is
+# darker everywhere looks grey, because the lamp behind the panel shines through its dark places.
+SHADE = Image.fromarray((255 * ((_radius - 84) / 16).clip(0, 1)).astype(numpy.uint8))
 
 
 if __name__ == "__main__":

@@ -72,7 +72,8 @@ class SonosHome:
             return  # unplugged a minute ago, the other speakers still have it on their list
         if name in self._speakers:
             return
-        speaker = SonosSpeaker(device, partial(self._changed, name))
+        before = self._playbacks.get(name, Playback())
+        speaker = SonosSpeaker(name, device, partial(self._changed, name), before.started_at)
         with self._lock:
             self._aim(speaker)
             self._speakers[name] = speaker
@@ -86,8 +87,8 @@ class SonosHome:
                 del self._speakers[speaker.name]  # the next search may find it again
 
     def _aim(self, speaker):
-        """A pinned speaker is alone under the knob, otherwise it takes its group along."""
-        speaker.whole_group = self.pinned is None
+        """The pinned speaker is alone under the knob, the others take their group along."""
+        speaker.whole_group = speaker.name != self.pinned
 
     def _changed(self, name, playback):
         with self._lock:

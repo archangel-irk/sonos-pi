@@ -78,6 +78,7 @@ class WithoutWaiting(unittest.TestCase):
                       mock.patch("builtins.print")):
             patch.start()
             self.addCleanup(patch.stop)
+        sonos.SonosSpeaker._knob_is_right_until = 0.0
         self.seen = []
 
     def soon(self, condition, message=None):
@@ -88,7 +89,7 @@ class OneSpeaker(WithoutWaiting):
     def setUp(self):
         super().setUp()
         self.device = FakeSpeaker()
-        self.speaker = sonos.SonosSpeaker(self.device, self.seen.append)
+        self.speaker = sonos.SonosSpeaker("Kitchen", self.device, self.seen.append)
         self.thread = threading.Thread(target=self.speaker.run, daemon=True)
         self.thread.start()
         self.addCleanup(self.unplug)
@@ -314,6 +315,18 @@ class Home(WithoutWaiting):
         self.kitchen.broken = False
         self.soon(lambda: self.home._playbacks["Kitchen"].online)
         self.shows("Kitchen", 20)
+
+    def test_a_short_loss_is_not_a_new_start(self):
+        self.start()
+        self.bath.state = "PLAYING"
+        self.shows("Bath", 40)
+        started_at = self.seen[-1].started_at
+        self.bath.broken = True
+        self.shows("Kitchen", 20)
+        self.soon(lambda: "Bath" not in self.home._speakers)
+        self.bath.broken = False
+        self.shows("Bath", 40)
+        self.assertEqual(self.seen[-1].started_at, started_at)
 
     def test_found_but_does_not_answer(self):
         self.bath.broken = True

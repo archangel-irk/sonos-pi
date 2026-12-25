@@ -37,13 +37,15 @@ def start(send):
 
 def _loop(send):
     global _last
+    due = 0
     while True:
         _is_watched.wait()
         seen = panel.seen()
         # "is not": every new picture is a new array, so nothing has to be compared pixel by pixel.
         if seen is not _last and send(None if seen is None else _jpeg(seen)):
             _last = seen
-        time.sleep(EVERY)
+        due = max(due + EVERY, time.monotonic())  # the work for a picture is a part of its time
+        time.sleep(max(0, due - time.monotonic()))
 
 
 def _jpeg(picture):

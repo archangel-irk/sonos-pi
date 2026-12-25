@@ -27,7 +27,7 @@ def icon(source):
     size = 2 * radius * SMOOTH
     sprite = Image.new("RGBA", (size, size))
     canvas = ImageDraw.Draw(sprite)
-    canvas.ellipse((0, 0, size - 1, size - 1), fill=(0, 0, 0, 150))
+    canvas.ellipse((0, 0, size - 1, size - 1), fill=(0, 0, 0, 200))
     {"pc": _monitor, "sonos": _speaker}[source](canvas, size / 2, 14 * SMOOTH)
     return sprite.resize((2 * radius, 2 * radius), Image.LANCZOS)
 
