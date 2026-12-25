@@ -8,6 +8,7 @@ speakers at home, and Spotify on a Windows PC.
   source lie over it.
 - After five minutes of silence a screen saver starts: falling glyphs, a campfire, a clock of nixie tubes, an
   oscilloscope. After an hour the screen goes dark. All of it can be changed on the PC.
+- For Sonos the number is dim while the speaker has not confirmed a turn for 0.3 seconds.
 - The light in the knob always shows the volume: red is silence, then green, cyan, blue, violet.
   It is bright while the knob is turned and dim the rest of the time.
 - Of the Sonos speakers it follows the one that was started last, or only the one that is pinned in

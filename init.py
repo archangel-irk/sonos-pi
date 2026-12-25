@@ -101,7 +101,8 @@ def refresh():
     if pairing.asking is not None:
         display.show(picture.question(pairing.asking), volume=None, muted=False, source=None, is_playing=True)
     elif playback.online:
-        display.show(playback.cover, playback.volume, playback.muted, chooser.shown, playback.playing)
+        display.show(playback.cover, playback.volume, playback.muted, chooser.shown, playback.playing,
+                     playback.asked_at)
     else:
         display.turn_off()  # the light stays: it shows the last volume
     sources["pc"].tell("screen", source=chooser.shown, manual=chooser.manual, online=chooser.online,

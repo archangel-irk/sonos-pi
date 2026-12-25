@@ -60,7 +60,7 @@ class SonosSpeaker(Source):
         before = self._playback
         if before.volume is not None:
             # The screen turns together with the knob, it does not wait for the network.
-            self._update(volume=max(0, min(100, before.volume + steps)), muted=False)
+            self._update(volume=max(0, min(100, before.volume + steps)), muted=False, asked_at=time.monotonic())
         try:
             target = self._target()
             if before.muted:
@@ -69,10 +69,10 @@ class SonosSpeaker(Source):
         except Exception as error:
             print("Volume not changed: {}".format(describe(error)))
             SonosSpeaker._knob_is_right_until = 0.0
-            self._update(volume=before.volume, muted=before.muted)
+            self._update(volume=before.volume, muted=before.muted, asked_at=0)
             return
         SonosSpeaker._knob_is_right_until = time.monotonic() + KNOB_IS_RIGHT_FOR
-        self._update(volume=volume, muted=False)
+        self._update(volume=volume, muted=False, asked_at=0)
 
     def _follow(self):
         """Returns when the speaker does not send us events any more. An exception: it is gone."""

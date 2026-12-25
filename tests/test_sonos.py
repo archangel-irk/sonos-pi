@@ -127,12 +127,19 @@ class OneSpeaker(WithoutWaiting):
         while_it_asks = []
 
         def slow(steps):
-            while_it_asks.append(self.seen[-1].volume)
+            while_it_asks.append((self.seen[-1].volume, self.seen[-1].asked_at > 0))
             return 27  # the speaker knows better
 
         with mock.patch.object(self.device, "set_relative_volume", slow):
             self.speaker.change_volume(5)
-        self.assertEqual((while_it_asks, self.seen[-1].volume), ([25], 27))
+        self.assertEqual(while_it_asks, [(25, True)])
+        self.assertEqual((self.seen[-1].volume, self.seen[-1].asked_at), (27, 0))
+
+    def test_a_turn_that_does_not_arrive_is_taken_back(self):
+        self.soon(lambda: self.seen and self.seen[-1].volume == 20)
+        with mock.patch.object(self.device, "set_relative_volume", side_effect=OSError("no route")):
+            self.speaker.change_volume(5)
+        self.assertEqual([(one.volume, one.asked_at > 0) for one in self.seen[-2:]], [(25, True), (20, False)])
 
     def test_phone_right_after_the_knob(self):
         with mock.patch.object(sonos, "CHECK_EVERY", 60):

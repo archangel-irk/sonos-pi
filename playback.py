@@ -17,4 +17,5 @@ class Playback:
     leads: bool = True                # False: a Sonos speaker in a group that repeats what another one plays
     volume: int | None = None         # 0..100, None: not known yet
     muted: bool = False
+    asked_at: float = 0               # time.monotonic() of a turn that the player has not confirmed, 0: it has
     cover: Image.Image | None = None  # already the size of the screen, None: there is no cover

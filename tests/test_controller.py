@@ -42,7 +42,7 @@ import mirror
 import panel
 import schedule
 import volume_ring
-from volume_ring import STAYS_FOR, VolumeRing
+from volume_ring import EVERY, STAYS_FOR, VolumeRing
 
 
 class Colors(unittest.TestCase):
@@ -117,6 +117,18 @@ class Ring(unittest.TestCase):
         red, green, blue = numpy.moveaxis(self.full(50, muted=True, source=None), 2, 0)
         self.assertTrue((green == blue).all() and (red >= green).all())
         self.assertLess((red > green).nonzero()[0].max(), 40, "only the hand is red, and 50 is at the top")
+
+    def test_the_number_is_dim_when_the_speaker_does_not_answer(self):
+        def number(moment, asked_at):
+            image, due = self.ring.draw(None, 88, False, None, moment, asked_at)
+            return numpy.asarray(image)[70:170, 60:180].max(), due
+
+        self.ring.appear(10)
+        for frame in range(20):
+            normal, _ = number(10 + frame / 30, 0)
+        self.assertEqual(number(10.7, asked_at=10.6), (normal, EVERY), "an answer takes a moment, that is nothing")
+        self.assertLess(number(11, asked_at=10.6)[0], normal / 2)
+        self.assertEqual(number(11.1, 0)[0], normal, "confirmed")
 
     def test_each_source_has_its_icon(self):
         self.assertTrue((self.full(5, source="pc") != self.full(5, source="sonos")).any())

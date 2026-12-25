@@ -25,6 +25,7 @@ class _Frame:
     volume: int | None
     muted: bool
     source: str | None
+    asked_at: float = 0
 
 
 _changed = threading.Condition()  # guards the four lines below and wakes the thread
@@ -42,9 +43,10 @@ def listen(on_change):
     _on_change = on_change
 
 
-def show(cover, volume, muted, source, is_playing):
+def show(cover, volume, muted, source, is_playing, asked_at=0):
+    """asked_at: see playback.py."""
     global _frame
-    frame = _Frame(cover, volume, muted, source)
+    frame = _Frame(cover, volume, muted, source, asked_at)
     with _news() as now:
         _schedule.show(now, is_playing)
         if frame != _frame:
@@ -124,7 +126,7 @@ def _loop():
             else:
                 film = None  # it may not be needed for hours: free its memory
             if what == COVER:
-                image, lasts = _ring.draw(frame.cover, frame.volume, frame.muted, frame.source, now)
+                image, lasts = _ring.draw(frame.cover, frame.volume, frame.muted, frame.source, now, frame.asked_at)
                 look_again = min(look_again, now + lasts)
                 if image is not drawn:
                     if bare is None or cover is not frame.cover:

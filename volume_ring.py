@@ -25,6 +25,7 @@ STAYS_FOR = 2.0      # seconds after the last turn
 COMES_IN = 0.25      # seconds from the bare cover to the ring
 GOES_IN = 0.7        # seconds back to the bare cover
 FOLLOWS_IN = 0.05    # seconds in which the hand makes two thirds of its way to a new volume
+CONFIRMED_IN = 0.3   # seconds, after that the number is dim: the turn has not arrived at the player yet
 EVERY = 1 / 30       # seconds between two frames while something moves
 
 # Volumes lie on the ring like hours on a clock face. It is open at the bottom, where the icon is.
@@ -50,8 +51,8 @@ class VolumeRing:
     def appear(self, now):
         self._until = now + STAYS_FOR
 
-    def draw(self, cover, volume, muted, source, now):
-        """Return the picture, and in how many seconds the next one is due."""
+    def draw(self, cover, volume, muted, source, now, asked_at=0):
+        """Return the picture, and in how many seconds the next one is due. asked_at: see playback.py."""
         cover = cover or NO_COVER
         passed, self._drawn_at = min(now - self._drawn_at, 0.05), now
         if now < self._until:
@@ -65,15 +66,16 @@ class VolumeRing:
         if self._hand is None or abs(volume - self._hand) < 0.3:
             self._hand = volume
         self._hand += (volume - self._hand) * (1 - math.exp(-passed / FOLLOWS_IN))
-        image = Image.blend(cover, self._full(cover, volume, muted, source), self._strength)
-        is_still = self._hand == volume and self._strength == 1
+        is_late = asked_at > 0 and now - asked_at > CONFIRMED_IN
+        image = Image.blend(cover, self._full(cover, volume, muted, source, is_late), self._strength)
+        is_still = self._hand == volume and self._strength == 1 and (is_late or not asked_at)
         return image, self._until - now if is_still else EVERY
 
-    def _full(self, cover, volume, muted, source):
+    def _full(self, cover, volume, muted, source, is_late):
         """The ring in full strength. While it only fades, this is always the same picture."""
         if self._face is None or self._face.cover is not cover or self._face.muted != muted:
             self._face, self._shows = _Face(cover, muted), None
-        shows = self._hand, volume, source
+        shows = self._hand, volume, source, is_late
         if self._shows != shows:
             self._drawn, self._shows = self._face.draw(*shows), shows
         return self._drawn
@@ -90,7 +92,7 @@ class _Face:
         self._unlit = _mix(ring, UNLIT * tint, TICK_COVERS)
         self._lit = self._unlit if muted else _mix(ring, tint, TICK_COVERS)
 
-    def draw(self, hand, volume, source):
+    def draw(self, hand, volume, source, is_late):
         """hand: a volume, not always a whole one."""
         ring = numpy.where((TICK < hand)[:, None], self._lit, self._unlit)
         beside = (VOLUME - hand) * STEP
@@ -103,7 +105,8 @@ class _Face:
         image = Image.fromarray(pixels)
         number, shadow = _number(volume)
         _paste(image, (0, 0, 0), shadow, picture.SIZE / 2)
-        _paste(image, (180, 180, 180) if self.muted else (255, 255, 255), number, picture.SIZE / 2)
+        light = 90 if is_late else 180 if self.muted else 255
+        _paste(image, (light, light, light), number, picture.SIZE / 2)
         if source is not None:
             _paste(image, picture.icon(source), picture.icon(source), ICON_AT)
         return image
