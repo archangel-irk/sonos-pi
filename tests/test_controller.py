@@ -88,14 +88,13 @@ class Ring(unittest.TestCase):
         self.assertFalse(seen[-1])
         self.assertEqual(sum(a != b for a, b in zip(seen, seen[1:])), 1, "it goes once and stays away")
 
-    def test_the_ticks_light_up_one_after_the_other(self):
-        self.ring.appear(0)
-        lit = []
-        for frame in range(30):
-            image, _ = self.ring.draw(None, 100, False, None, frame / 30)
-            lit.append((numpy.asarray(image)[120, 200:] > 100).any())  # the tick of volume 82
-        self.assertEqual(lit, sorted(lit), "once it shines it goes on shining")
-        self.assertTrue(lit[-1] and not lit[2])
+    def test_it_comes_softly_and_at_the_right_volume(self):
+        self.ring.appear(10)
+        moments = [10 + frame / 30 for frame in range(12)]
+        frames = [numpy.asarray(self.ring.draw(None, 100, False, None, moment)[0]) for moment in moments]
+        light = [int(frame[120, 200:].max()) for frame in frames]  # the tick of volume 82
+        self.assertEqual(light, sorted(light))
+        self.assertTrue(0 < light[0] < light[2] < light[-1])
 
     def test_it_stays_inside_the_round_panel(self):
         for volume in (0, 7, 88, 100):

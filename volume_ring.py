@@ -19,7 +19,6 @@ import picture
 
 STAYS_FOR = 2.0      # seconds after the last turn
 COMES_IN = 0.25      # seconds from the bare cover to the ring
-RISES_IN = 0.4       # seconds in which the hand comes up from 0 meanwhile
 GOES_IN = 0.7        # seconds back to the bare cover
 FOLLOWS_IN = 0.05    # seconds in which the hand makes two thirds of its way to a new volume
 EVERY = 1 / 30       # seconds between two frames while something moves
@@ -38,8 +37,7 @@ class VolumeRing:
     def __init__(self):
         self._until = -math.inf  # it stays until then
         self._strength = 0.0     # 0: only the cover, 1: all of the ring
-        self._risen = 0.0        # 1: the hand has come up from 0
-        self._hand = 0.0         # the volume it points at while it moves to the real one
+        self._hand = None        # the volume the hand points at while it moves to the real one
         self._drawn_at = 0.0
         self._face = None
         self._drawn = None       # the ring in full strength, and what is on it
@@ -57,14 +55,12 @@ class VolumeRing:
         else:
             self._strength = max(0, self._strength - passed / GOES_IN)
         if volume is None or self._strength == 0:
-            self._strength = self._risen = self._hand = 0
+            self._strength, self._hand = 0, None  # next time the hand begins where the volume is
             return cover, math.inf
 
-        self._risen = min(1, self._risen + passed / RISES_IN)
-        goal = volume * (1 - (1 - self._risen) ** 3)  # quick at first, then slower
-        self._hand += (goal - self._hand) * (1 - math.exp(-passed / FOLLOWS_IN))
-        if abs(volume - self._hand) < 0.3:
+        if self._hand is None or abs(volume - self._hand) < 0.3:
             self._hand = volume
+        self._hand += (volume - self._hand) * (1 - math.exp(-passed / FOLLOWS_IN))
         image = Image.blend(cover, self._full(cover, volume, muted, source), self._strength)
         is_still = self._hand == volume and self._strength == 1
         return image, self._until - now if is_still else EVERY
