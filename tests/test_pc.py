@@ -115,11 +115,16 @@ class Connection(unittest.TestCase):
         self.assertEqual(self.seen[-1].volume, 40)
 
     def test_screen_and_choice(self):
+        screen = {"type": "screen", "source": "sonos", "manual": False, "online": ["sonos"]}
         self.source.tell_screen("sonos", False, ["sonos"])
         program = self.paired()
-        self.assertEqual(program.read(), {"type": "screen", "source": "sonos", "manual": False, "online": ["sonos"]})
+        self.assertEqual(program.read(), screen)
+        self.source.tell_screen("sonos", False, ["sonos"])  # no news, no message
         program.send(type="show", source="pc")
-        self.assertTrue(wait_until(lambda: self.picked == ["pc"]))
+        self.assertEqual(program.read(), screen, "the choice changed nothing, but it is answered")
+        self.assertEqual(self.picked, ["pc"])
+        self.source.tell_screen("pc", True, ["pc"])
+        self.assertEqual(program.read()["source"], "pc")
 
     def test_cover(self):
         picture = Image.new("RGBA", (300, 300), (0, 0, 0, 0))

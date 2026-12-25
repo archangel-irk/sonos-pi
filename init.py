@@ -16,7 +16,7 @@ import knob_light
 import last_volume
 import picture
 import volume_knob
-from chooser import Chooser
+from chooser import AUTO, Chooser
 from pairing import Pairing
 from pc import PcSource
 from sonos import SonosSpeaker
@@ -81,6 +81,7 @@ signal.signal(signal.SIGTERM, lambda number, frame: sys.exit(0))
 try:
     knob_light.show(*last_volume.load())
     knob_light.start()
+    source_picked(AUTO)  # nothing is known yet: the first state for the screen and for the PC
     volume_knob.listen(knob_turned)
     for name, source in sources.items():
         threading.Thread(target=source.run, name=name, daemon=True).start()

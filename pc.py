@@ -62,10 +62,13 @@ class PcSource(Source):
 
     def tell_screen(self, source, manual, online):
         """What is on our screen, so that the program can show the same."""
+        screen = {"source": source, "manual": manual, "online": online}
         with self._screen_lock:
-            self._screen = {"source": source, "manual": manual, "online": online}
+            if screen == self._screen:
+                return  # called for every step of the knob, and it is news only sometimes
+            self._screen = screen
             if self._link is not None:
-                self._link.send(type="screen", **self._screen)
+                self._link.send(type="screen", **screen)
 
     def _talk(self, connection, address):
         """One connection from its first message to its end."""
@@ -141,6 +144,9 @@ class PcSource(Source):
             self._update(cover=covers.from_spotify(base64.b64decode(image)) if image else None)
         elif kind == "show":
             self._on_pick(str(message["source"]))
+            # Always an answer, even if the choice changed nothing: the menu on the PC already
+            # shows what was clicked, and this puts it right.
+            link.send(type="screen", **self._screen)
         elif kind == "log":
             print("PC: {}".format(_printable(message["text"], 500)))
         elif kind == "ping":

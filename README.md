@@ -39,6 +39,8 @@ Two things meet in one path when the knob is turned:
                                     -> sonos.change_volume -> init.source_changed -> display.show
                                        (or pc.py)                                 -> knob_light.show
 
+The program on the PC is in [windows/](windows/README.md), written in Rust.
+
 ## Working on it
 
 - Tests, on any computer, no Raspberry Pi and no speaker needed:

@@ -1,0 +1,36 @@
+[package]
+name = "sonosc"
+version = "0.1.0"
+description = "Shows Spotify on the volume controller and lets its knob change the volume"
+edition = "2024"
+publish = false
+
+[build-dependencies]
+tauri-build = "2.8"
+
+[dependencies]
+tauri = { version = "2.13", features = ["tray-icon"] }
+tauri-plugin-autostart = "2.7"
+tauri-plugin-single-instance = "2.5"
+tauri-plugin-updater = "2.14"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.23"
+
+# Windows itself. Each feature is one part of its enormous API; the same version as Tauri uses, so
+# it is compiled once.
+[dependencies.windows]
+version = "0.62"
+features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Media_Control",
+    "Storage_Streams",
+    "Win32_Media_Audio",
+    "Win32_System_Com",
+]
+
+[profile.release]
+lto = true         # slower to build, smaller and faster to run
+codegen-units = 1
+strip = true
