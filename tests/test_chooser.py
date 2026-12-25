@@ -3,20 +3,26 @@ import unittest
 
 import helpers  # noqa: F401 - makes the program importable
 from chooser import AUTO, Chooser
-from playback import Playback
+from source import Source
 
-PLAYING = Playback(online=True, playing=True)
-PAUSED = Playback(online=True)
-OFFLINE = Playback()
+PLAYING = {"online": True, "playing": True}
+PAUSED = {"online": True, "playing": False}
+OFFLINE = {"online": False, "playing": False}
 
 
 class Rules(unittest.TestCase):
     def setUp(self):
-        self.chooser = Chooser(["sonos", "pc"])
+        self.begin("sonos")
+
+    def begin(self, played_last):
+        self.chooser = Chooser(played_last)
+        self.sources = {}
 
     def after(self, *changes):
-        for name, playback in changes:
-            self.chooser.update(name, playback)
+        for name, change in changes:
+            if name not in self.sources:
+                self.sources[name] = Source(lambda playback, name=name: self.chooser.update(name, playback))
+            self.sources[name]._update(**change)
         return self.chooser.shown
 
     def test_started_last_wins(self):
@@ -27,6 +33,11 @@ class Rules(unittest.TestCase):
     def test_the_other_one_takes_over(self):
         self.after(("sonos", PLAYING), ("pc", PAUSED), ("pc", PLAYING))
         self.assertEqual(self.after(("pc", PAUSED)), "sonos")
+        self.assertEqual(self.after(("sonos", PAUSED)), "sonos", "silence, so it stays")
+
+    def test_of_several_the_latest_takes_over(self):
+        self.after(("a", PAUSED), ("b", PAUSED), ("c", PAUSED), ("b", PLAYING), ("a", PLAYING), ("c", PLAYING))
+        self.assertEqual(self.after(("c", PAUSED)), "a")
 
     def test_silence_changes_nothing(self):
         self.after(("sonos", PAUSED), ("pc", PAUSED), ("pc", PLAYING))
@@ -41,18 +52,27 @@ class Rules(unittest.TestCase):
         self.after(("sonos", PLAYING))
         self.assertEqual(self.after(("pc", PLAYING)), "sonos")
 
+    def test_what_played_last_gets_the_screen_back(self):
+        """Also when it played before the program was started, or was away for a moment."""
+        self.begin("Kitchen")
+        self.assertEqual(self.after(("Bath", PAUSED)), "Bath")
+        self.assertEqual(self.after(("Kitchen", PAUSED)), "Kitchen")
+        self.assertEqual(self.after(("Kitchen", OFFLINE)), "Bath")
+        self.assertEqual(self.after(("Kitchen", PAUSED)), "Kitchen")
+
     def test_choice_by_hand(self):
         self.after(("sonos", PAUSED), ("sonos", PLAYING), ("pc", PAUSED))
         self.chooser.pick("pc")
-        self.assertEqual(self.after(("sonos", PLAYING)), "pc", "a new track is not a start")
+        self.assertEqual(self.after(("sonos", {"volume": 5})), "pc", "a new volume or track is not a start")
         self.assertEqual(self.after(("sonos", PAUSED), ("sonos", PLAYING)), "sonos")
         self.assertFalse(self.chooser.manual)
 
     def test_back_to_auto(self):
-        self.after(("sonos", PLAYING), ("pc", PAUSED))
-        self.chooser.pick("pc")
+        self.after(("sonos", PAUSED), ("pc", PAUSED), ("sonos", PLAYING), ("pc", PLAYING))
+        self.chooser.pick("sonos")
+        self.assertEqual((self.chooser.shown, self.chooser.manual), ("sonos", True))
         self.chooser.pick(AUTO)
-        self.assertEqual((self.chooser.shown, self.chooser.manual), ("sonos", False))
+        self.assertEqual((self.chooser.shown, self.chooser.manual), ("pc", False))
 
     def test_choice_that_is_not_there(self):
         self.after(("sonos", PLAYING))

@@ -53,8 +53,8 @@ class Connection(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         self.pairing = pairing.Pairing(on_question=lambda: None)
-        self.seen, self.picked, self.watched = [], [], []
-        self.source = pc.PcSource(self.pairing, self.seen.append, self.picked.append,
+        self.seen, self.picked, self.pinned, self.watched = [], [], [], []
+        self.source = pc.PcSource(self.pairing, self.seen.append, self.picked.append, self.pinned.append,
                                   self.picked.append, self.picked.append, self.watched.append)
         threading.Thread(target=self.source.run, args=(0,), daemon=True).start()
         self.assertTrue(wait_until(lambda: hasattr(self.source, "port")))
@@ -126,6 +126,13 @@ class Connection(unittest.TestCase):
         self.assertEqual(self.picked, ["pc"])
         self.source.tell("screen", source="pc", manual=True, online=["pc"], speaker="Test")
         self.assertEqual(program.read()["source"], "pc")
+
+    def test_pinned_speaker(self):
+        program = self.paired()
+        program.send(type="pin", speaker="🫒 Move 🫒")
+        program.send(type="pin", speaker=None)
+        self.assertTrue(wait_until(lambda: len(self.pinned) == 2))
+        self.assertEqual(self.pinned, ["🫒 Move 🫒", None])
 
     def test_settings_and_trying_out(self):
         self.source.tell("settings", saver="fire", dark_after=60)

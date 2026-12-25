@@ -1,8 +1,9 @@
-"""Tests that need no Raspberry Pi and no speaker: the chip, the panel and the speaker are fakes.
+"""Tests that need no Raspberry Pi: the chip and the panel are fakes.
 
     python3 -m unittest discover tests
 """
 import io
+import math
 import pathlib
 import sys
 import tempfile
@@ -18,15 +19,13 @@ import numpy
 from PIL import Image
 
 import colors
-import picture
 
 # volume_knob talks to the chip as soon as it is imported, so the library is replaced before that.
 fake_chip = mock.MagicMock()
 sys.modules["ioexpander"] = types.SimpleNamespace(IOE=lambda **settings: fake_chip, PWM="pwm")
 import knob_light
-import last_volume
+import memory
 import volume_knob
-import sonos
 
 
 class FakePanel(mock.MagicMock):
@@ -36,10 +35,14 @@ class FakePanel(mock.MagicMock):
 sys.modules["st7789"] = types.SimpleNamespace(
     ST7789=lambda **settings: FakePanel(), BG_SPI_CS_FRONT=1,
     ST7789_DISPON=1, ST7789_DISPOFF=0, ST7789_MADCTL=2)
+fake_lamp = mock.MagicMock()
+sys.modules["lamp"] = fake_lamp
 import display
 import mirror
 import panel
 import schedule
+import volume_ring
+from volume_ring import STAYS_FOR, VolumeRing
 
 
 class Colors(unittest.TestCase):
@@ -62,19 +65,49 @@ class Colors(unittest.TestCase):
         self.assertEqual(colors.color_of(None), (1, 1, 1))
 
 
-class Picture(unittest.TestCase):
-    def test_number_stays_inside_the_round_panel(self):
-        for volume in (0, 7, 88, 100):
-            left, top, right, bottom = picture.draw(None, volume, None).getbbox()
-            for x in (left, right - 1):
-                for y in (top, bottom - 1):
-                    self.assertLess((x - 119.5) ** 2 + (y - 119.5) ** 2, 120 ** 2, volume)
+class Ring(unittest.TestCase):
+    """The volume over the cover. Its time is only a number here, so nothing has to wait."""
+    def setUp(self):
+        self.cover = Image.new("RGB", (240, 240), (90, 60, 30))
+        self.ring = VolumeRing()
 
-    def test_icons_differ_and_do_not_touch_the_cover(self):
-        cover = Image.new("RGB", (240, 240), (200, 200, 200))
-        before = cover.copy()
-        self.assertNotEqual(picture.draw(cover, 5, "pc"), picture.draw(cover, 5, "sonos"))
-        self.assertEqual(cover, before)
+    def full(self, volume, muted=False, source="sonos", cover=None):
+        ring = VolumeRing()
+        ring.appear(0)
+        for moment in (0, 0.1, 0.2, 1):
+            image, due = ring.draw(cover, volume, muted, source, moment)
+        self.assertAlmostEqual(due, STAYS_FOR - 1)
+        return numpy.asarray(image).astype(int)
+
+    def test_it_comes_and_goes(self):
+        self.assertEqual(self.ring.draw(self.cover, 30, False, "sonos", 0), (self.cover, math.inf))
+        self.ring.appear(10)
+        moments = [10 + number / 30 for number in range(120)]
+        seen = [self.ring.draw(self.cover, 30, False, "sonos", moment)[0] is not self.cover for moment in moments]
+        self.assertTrue(seen[1] and seen[60])
+        self.assertFalse(seen[-1])
+        self.assertEqual(sum(a != b for a, b in zip(seen, seen[1:])), 1, "it goes once and stays away")
+
+    def test_it_stays_inside_the_round_panel(self):
+        for volume in (0, 7, 88, 100):
+            rows, columns = numpy.nonzero(self.full(volume).any(axis=2))
+            self.assertLess(numpy.hypot(rows - 119.5, columns - 119.5).max(), 120, volume)
+
+    def test_more_ticks_shine_when_it_is_louder(self):
+        light = [self.full(volume)[:60].sum() for volume in (0, 40, 60, 100)]  # the upper part has no number
+        self.assertEqual(light, sorted(light))
+
+    def test_muted_is_grey_with_a_red_hand(self):
+        red, green, blue = numpy.moveaxis(self.full(50, muted=True, source=None), 2, 0)
+        self.assertTrue((green == blue).all() and (red >= green).all())
+        self.assertLess((red > green).nonzero()[0].max(), 40, "only the hand is red, and 50 is at the top")
+
+    def test_each_source_has_its_icon(self):
+        self.assertTrue((self.full(5, source="pc") != self.full(5, source="sonos")).any())
+
+    def test_no_volume_no_ring(self):
+        self.ring.appear(0)
+        self.assertEqual(self.ring.draw(self.cover, None, False, "pc", 1), (self.cover, math.inf))
 
 
 class Light(unittest.TestCase):
@@ -86,16 +119,16 @@ class Light(unittest.TestCase):
         self.assertEqual(knob_light.brightness(14, 13), (knob_light.DIM, None))
 
 
-class LastVolume(unittest.TestCase):
+class Memory(unittest.TestCase):
     def test_saved_and_loaded(self):
         with tempfile.TemporaryDirectory() as folder:
-            with mock.patch.object(last_volume, "_file", pathlib.Path(folder) / "volume.json"):
-                self.assertEqual(last_volume.load(), (None, False))
-                last_volume.remember(42, True)
-                last_volume.save()
-                self.assertEqual(last_volume.load(), (42, True))
-                last_volume._file.write_text("[4")
-                self.assertEqual(last_volume.load(), (None, False))
+            with mock.patch.object(memory, "_file", pathlib.Path(folder) / "memory.json"):
+                self.assertEqual(memory.load(), {})
+                memory.remember(volume=42, speaker="Bath")
+                memory.save()
+                self.assertEqual(memory.load(), {"volume": 42, "speaker": "Bath"})
+                memory._file.write_text("[4")
+                self.assertEqual(memory.load(), {})
 
 
 class Knob(unittest.TestCase):
@@ -154,21 +187,22 @@ class Display(unittest.TestCase):
         self.addCleanup(display.turn_off)
 
     def dark(self):
-        return not panel._is_on
+        return panel._brightness == 0
 
     def lit(self):
-        return panel._is_on
+        return panel._brightness > 0
 
-    def minutes(self, options=None, **settings):
-        display.use(types.SimpleNamespace(**settings, options_of=lambda saver: options or {}))
+    def minutes(self, options=None, brightness=100, **settings):
+        display.use(types.SimpleNamespace(
+            **settings, options_of=lambda saver: {**(options or {}), "brightness": brightness}))
 
     def test_cover_then_saver_then_dark(self):
         self.minutes(saver="fake", saver_after=0.1 / 60, dark_after=0.4 / 60)
-        display.show(None, 10, "sonos", is_playing=True)
+        display.show(None, 10, False, "sonos", is_playing=True)
         self.assertTrue(wait_until(self.lit))
         time.sleep(0.2)
         self.assertEqual(self.told, ["cover"], "music is playing")
-        display.show(None, 10, "sonos", is_playing=False)
+        display.show(None, 10, False, "sonos", is_playing=False)
         self.assertTrue(wait_until(self.dark))
         self.assertEqual(self.told, ["cover", "saver", "dark"])
         display.wake()
@@ -182,6 +216,20 @@ class Display(unittest.TestCase):
         display.try_out(None)
         steps = numpy.diff(self.saver.asked[:10])
         self.assertTrue(numpy.allclose(steps, 1 / FakeSaver.FPS, atol=0.01), steps)
+
+    def test_only_the_saver_is_dimmed(self):
+        self.minutes(brightness=30, saver="fake", saver_after=5, dark_after=0)
+        display.show(None, 10, False, "sonos", is_playing=True)
+        self.assertTrue(wait_until(lambda: panel._brightness == 100))
+        display.try_out("fake")
+        self.assertTrue(wait_until(lambda: panel._brightness == 30))
+        before = FakeSaver.started
+        self.minutes(brightness=20, saver="fake", saver_after=5, dark_after=0)
+        self.assertTrue(wait_until(lambda: panel._brightness == 20))
+        fake_lamp.shine.assert_called_with(20)
+        self.assertEqual(FakeSaver.started, before, "the saver just goes on")
+        display.try_out(None)
+        self.assertTrue(wait_until(lambda: panel._brightness == 100))
 
     def test_a_new_option_goes_on_from_the_same_moment(self):
         rest = dict(saver=None, saver_after=5, dark_after=0)
@@ -204,7 +252,7 @@ class Display(unittest.TestCase):
             self.assertTrue(wait_until(lambda: len(sent) == 2))
             self.assertEqual(sent, [None, None], "dark, and once more because the first did not go out")
             red = Image.new("RGB", (240, 240), (255, 0, 0))
-            display.show(red, None, None, is_playing=True)
+            display.show(red, None, False, None, is_playing=True)
             self.assertTrue(wait_until(lambda: len(sent) == 3))
             time.sleep(0.05)
             self.assertEqual(len(sent), 3, "the same picture is not sent again")
@@ -213,7 +261,7 @@ class Display(unittest.TestCase):
             self.assertTrue(red > 240 and green < 15 and blue < 15)
 
     def test_nothing_to_show(self):
-        display.show(None, 10, "sonos", is_playing=True)
+        display.show(None, 10, False, "sonos", is_playing=True)
         self.assertTrue(wait_until(self.lit))
         display.turn_off()
         self.assertTrue(wait_until(self.dark))
@@ -221,161 +269,40 @@ class Display(unittest.TestCase):
         time.sleep(0.05)
         self.assertTrue(self.dark())
 
-    def test_only_the_number_is_sent(self):
-        display.show(None, 11, "sonos", is_playing=True)
+    def test_only_what_changed_is_sent(self):
+        display.show(None, None, False, None, is_playing=True)
         self.assertTrue(wait_until(self.lit))
         time.sleep(0.05)
         panel._panel.set_window.reset_mock()
-        display.show(None, 12, "sonos", is_playing=True)
+        spot = numpy.zeros((240, 240), numpy.uint16)
+        spot[100:120, 60:90] = 1
+        panel.show(spot)
         self.assertTrue(wait_until(lambda: panel._panel.set_window.called))
         left, top, right, bottom = panel._panel.set_window.call_args.args
         self.assertLess((right - left) * (bottom - top), 240 * 240 / 10)
+
+    def test_the_ring_moves_and_then_the_screen_rests(self):
+        shown = []
+        with mock.patch.object(volume_ring, "STAYS_FOR", 0.1), mock.patch.object(volume_ring, "GOES_IN", 0.1), \
+                mock.patch.object(panel, "show", shown.append):
+            display.show(None, 11, False, "sonos", is_playing=True)
+            display.wake()
+            self.assertTrue(wait_until(lambda: len(shown) > 3 and not shown[-1].any()))
+            count = len(shown)
+            time.sleep(0.2)
+            self.assertEqual(len(shown), count, "a cover that stands still costs nothing")
+            display.show(Image.new("RGB", (240, 240)), 11, False, "sonos", is_playing=True)
+            time.sleep(0.05)
+            self.assertEqual(len(shown), count + 1, "a new cover comes without the ring")
 
     def test_a_broken_saver_does_not_end_the_thread(self):
         self.saver.frame = mock.Mock(side_effect=ZeroDivisionError)
         with mock.patch("builtins.print"):
             display.try_out("fake")
             self.assertTrue(wait_until(lambda: self.saver.frame.called))
-            display.show(None, 5, "sonos", is_playing=True)
+            display.show(None, 5, False, "sonos", is_playing=True)
             display.try_out(None)
             self.assertTrue(wait_until(self.lit))
-
-
-class FakeSpeaker:
-    ip_address = "192.0.2.1"
-    player_name = "Test"
-    group = None
-    boot_seqnum = 1
-
-    def __init__(self):
-        self.volume, self.mute, self.state, self.art = 20, False, "PLAYING", ""
-        self.broken = False
-        self.queue = None
-        self.subscriptions = []
-        self.avTransport = types.SimpleNamespace(service_type="AVTransport", subscribe=self.subscribe)
-        self.renderingControl = types.SimpleNamespace(service_type="RenderingControl", subscribe=self.subscribe)
-
-    def subscribe(self, auto_renew, event_queue):
-        self.queue = event_queue
-        subscription = mock.Mock(is_subscribed=True)
-        self.subscriptions.append(subscription)
-        return subscription
-
-    def report(self, service):
-        self.queue.put(types.SimpleNamespace(service=service))
-
-    def get_current_transport_info(self):
-        if self.broken:
-            raise OSError("no route")
-        return {"current_transport_state": self.state}
-
-    def get_current_track_info(self):
-        return {"album_art": self.art}
-
-    def set_relative_volume(self, steps):
-        if self.broken:
-            raise OSError("no route")
-        self.volume += steps
-        return self.volume
-
-
-class Speaker(unittest.TestCase):
-    def setUp(self):
-        self.device = FakeSpeaker()
-        self.seen = []
-        self.over = False
-        self.patches = [
-            mock.patch.object(sonos, "SEARCH_EVERY", 0.05),
-            mock.patch.object(sonos, "CHECK_EVERY", 0.1),
-            mock.patch.object(sonos, "KNOB_IS_RIGHT_FOR", 0.3),
-            mock.patch.object(sonos, "TRY_AGAIN_AFTER", 0.05),
-            mock.patch.object(sonos.soco, "discover", self.search),
-            mock.patch("builtins.print"),
-        ]
-        for patch in self.patches:
-            patch.start()
-        self.speaker = sonos.SonosSpeaker("Test", self.seen.append)
-        self.thread = threading.Thread(target=self.speaker.run, daemon=True)
-        self.thread.start()
-        self.assertTrue(wait_until(lambda: self.seen and self.seen[-1].online))
-
-    def search(self):
-        if self.over:
-            raise SystemExit  # run() never returns by itself; this ends its thread quietly
-        unplugged = mock.Mock()
-        type(unplugged).player_name = mock.PropertyMock(side_effect=OSError("no route"))
-        return [unplugged, self.device]
-
-    def tearDown(self):
-        self.over = self.device.broken = True
-        self.device.report(self.device.renderingControl)  # it may be waiting for the next check
-        self.thread.join(3)
-        self.assertFalse(self.thread.is_alive())
-        for patch in self.patches:
-            patch.stop()
-
-    def test_first_report_is_complete(self):
-        first = self.seen[0]
-        self.assertEqual((first.online, first.playing, first.volume), (True, True, 20))
-
-    def test_event_and_lost_event(self):
-        self.device.volume = 33
-        self.device.report(self.device.renderingControl)
-        self.assertTrue(wait_until(lambda: self.seen[-1].volume == 33))
-        self.device.state = "PAUSED_PLAYBACK"  # nobody reports it
-        self.assertTrue(wait_until(lambda: not self.seen[-1].playing))
-
-    def test_old_answer_does_not_undo_the_knob(self):
-        self.device.mute = True
-        self.speaker.change_volume(5)
-        self.assertEqual((self.seen[-1].volume, self.seen[-1].muted), (25, False))
-        self.device.volume = 24  # the speaker did not get to the last step yet
-        self.device.report(self.device.renderingControl)
-        time.sleep(0.15)
-        self.assertEqual(self.seen[-1].volume, 25)
-
-    def test_phone_right_after_the_knob(self):
-        with mock.patch.object(sonos, "CHECK_EVERY", 60):
-            self.device.report(self.device.renderingControl)  # from here on it waits a minute
-            time.sleep(0.05)
-            self.speaker.change_volume(5)
-            self.device.volume = 21
-            self.device.report(self.device.renderingControl)
-            self.assertTrue(wait_until(lambda: self.seen[-1].volume == 21, seconds=1))
-
-    def test_cover_stays_between_two_tracks(self):
-        cover = Image.new("RGB", (240, 240))
-        with mock.patch.object(sonos.covers, "load", lambda url: cover if url else None):
-            self.device.art = "http://192.0.2.1/a.jpg"
-            self.assertTrue(wait_until(lambda: self.seen[-1].cover is cover))
-            self.device.art, self.device.state = "", "TRANSITIONING"
-            time.sleep(0.25)
-            self.assertIs(self.seen[-1].cover, cover)
-            self.device.state = "STOPPED"
-            self.assertTrue(wait_until(lambda: self.seen[-1].cover is None))
-
-    def test_lost_and_found(self):
-        self.device.broken = True
-        self.speaker.change_volume(1)  # must not raise
-        self.assertTrue(wait_until(lambda: not self.seen[-1].online))
-        self.assertEqual(self.seen[-1].volume, 20, "the light still shows the last volume")
-        self.assertTrue(self.device.subscriptions[0].unsubscribe.called)
-        self.device.broken = False
-        self.assertTrue(wait_until(lambda: self.seen[-1].online))
-
-    def test_speaker_that_forgot_us(self):
-        """Its subscription ended, or it had no power for a moment. The screen must not go dark."""
-        def subscription_ends():
-            self.device.subscriptions[0].is_subscribed = False
-
-        def power_is_back():
-            self.device.boot_seqnum += 1
-
-        with mock.patch.object(sonos.time, "sleep", lambda seconds: None):
-            for number, accident in enumerate((subscription_ends, power_is_back), start=2):
-                accident()
-                self.assertTrue(wait_until(lambda: len(self.device.subscriptions) == 2 * number))
-        self.assertTrue(all(playback.online for playback in self.seen))
 
 
 if __name__ == "__main__":

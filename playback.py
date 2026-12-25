@@ -13,6 +13,8 @@ from PIL import Image
 class Playback:
     online: bool = False              # False: switched off or unreachable, the rest is stale
     playing: bool = False
+    started_at: float = 0             # time.monotonic() of the moment it began to play, 0: not known
+    leads: bool = True                # False: a Sonos speaker in a group that repeats what another one plays
     volume: int | None = None         # 0..100, None: not known yet
     muted: bool = False
     cover: Image.Image | None = None  # already the size of the screen, None: there is no cover

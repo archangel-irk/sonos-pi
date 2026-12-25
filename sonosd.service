@@ -16,7 +16,7 @@ Environment=OPENBLAS_NUM_THREADS=1
 # lgpio, behind RPi.GPIO on current kernels, keeps a small file in its working folder.
 RuntimeDirectory=sonosd
 Environment=LG_WD=/run/sonosd
-# /var/lib/sonosd keeps the last volume through a power cut, see last_volume.py.
+# /var/lib/sonosd keeps the last volume through a power cut, see memory.py.
 StateDirectory=sonosd
 TimeoutStopSec=15
 

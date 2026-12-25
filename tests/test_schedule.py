@@ -98,13 +98,15 @@ class Choices(unittest.TestCase):
         self.assertIsNone(old.changed({"saver": None}).saver)
         self.assertEqual(old.changed({"saver": "doom", "type": "settings", "dark_after": -3}).saver, old.saver)
         self.assertEqual(old.changed({"dark_after": -3}).dark_after, 0)
+        self.assertEqual(old.changed({"speaker": "Bath"}).speaker, "Bath")
+        self.assertIsNone(old.changed({"speaker": 7}).speaker)
 
     def test_saved_and_loaded(self):
         with tempfile.TemporaryDirectory() as folder:
             file = pathlib.Path(folder) / "settings.json"
             with mock.patch.object(settings, "_file", file):
                 self.assertEqual(settings.load(), Settings())
-                chosen = Settings(saver=None, saver_after=1, dark_after=0)
+                chosen = Settings(saver=None, saver_after=1, dark_after=0, speaker="Bath")
                 settings.save(chosen)
                 self.assertEqual(settings.load(), chosen)
                 file.write_text(json.dumps({"saver_after": "soon"}))

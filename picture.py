@@ -1,38 +1,14 @@
-"""Draw one frame of the screen: the cover, the volume, the icon of the source.
-
-Nothing here knows about the hardware, so a frame can be drawn on any computer:
-
-    python3 picture.py cover.jpg 35 frame.png
-"""
+"""What is drawn on the screen besides the cover and the volume: the icon of a source, and the question
+whether a new PC may connect."""
 import functools
 
 from PIL import Image, ImageDraw, ImageFont
 
 SIZE = 240
 
-# The panel is round: its corners are cut off, its edges are widest in the middle.
-VOLUME_AT = (231, 120)  # the right end of the number, half way down
-ICON_AT = (120, 214)    # the centre of the icon, bottom centre
-
-FONT = ImageFont.load_default(size=40)
-BLACK = (0, 0, 0)
 WHITE = (255, 255, 255)
 
 SMOOTH = 4  # shapes are drawn this many times larger, then shrunk: that softens their edges
-
-
-def draw(cover, volume, source):
-    """cover: a 240x240 image or None; volume: a number or None; source: "sonos", "pc" or None."""
-    image = cover.copy() if cover is not None else Image.new("RGB", (SIZE, SIZE))
-    if source is not None:
-        sprite = _icon(source)
-        # The third argument is the mask: the sprite's own transparency.
-        image.paste(sprite, (ICON_AT[0] - sprite.width // 2, ICON_AT[1] - sprite.height // 2), sprite)
-    if volume is not None:
-        # Black with a white outline can be read on any cover. anchor "rm": right end, middle.
-        ImageDraw.Draw(image).text(VOLUME_AT, str(volume), anchor="rm", font=FONT,
-                                   fill=BLACK, stroke_width=2, stroke_fill=WHITE)
-    return image
 
 
 def question(name):
@@ -46,7 +22,7 @@ def question(name):
 
 
 @functools.cache  # drawn once for each source
-def _icon(source):
+def icon(source):
     radius = 17
     size = 2 * radius * SMOOTH
     sprite = Image.new("RGBA", (size, size))
@@ -70,9 +46,3 @@ def _speaker(canvas, c, s):
     canvas.ellipse((c - s * .17, c - s * .68, c + s * .17, c - s * .34), fill=WHITE)
     canvas.ellipse((c - s * .36, c - s * .08, c + s * .36, c + s * .64), outline=WHITE, width=line)
 
-
-if __name__ == "__main__":
-    import sys
-
-    with Image.open(sys.argv[1]) as opened:
-        draw(opened.convert("RGB").resize((SIZE, SIZE)), int(sys.argv[2]), "sonos").save(sys.argv[3])

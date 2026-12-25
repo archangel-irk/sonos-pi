@@ -7,29 +7,30 @@ the panel directly, because the program ends right after it.
 import contextlib
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-import numpy
 from PIL import Image
 
 import panel
-import picture
 import savers
 from savers import pixels
 from schedule import COVER, DARK, NEVER, SAVER, Schedule
 from settings import Settings
+from volume_ring import VolumeRing
 
 
 @dataclass(frozen=True)
 class _Frame:
     cover: Image.Image | None
     volume: int | None
+    muted: bool
     source: str | None
 
 
-_changed = threading.Condition()  # guards the three lines below and wakes the thread
+_changed = threading.Condition()  # guards the four lines below and wakes the thread
 _schedule = Schedule(Settings())
-_frame = None                     # what to draw when it is the cover's turn
+_frame = _Frame(None, None, False, None)  # what to draw when it is the cover's turn
+_ring = VolumeRing()                      # what lies over the cover while the volume changes
 _is_new = False
 
 _on_change = lambda what: None    # noqa: E731 - replaced by listen()
@@ -41,14 +42,16 @@ def listen(on_change):
     _on_change = on_change
 
 
-def show(cover, volume, source, is_playing):
+def show(cover, volume, muted, source, is_playing):
     global _frame
-    frame = _Frame(cover, volume, source)
+    frame = _Frame(cover, volume, muted, source)
     with _news() as now:
         _schedule.show(now, is_playing)
         if frame != _frame:
-            _frame = frame
             _schedule.touch(now)  # there is something to see, also in the middle of a silence
+            if replace(frame, cover=_frame.cover) != _frame:
+                _ring.appear(now)
+            _frame = frame
 
 
 def turn_off():
@@ -61,6 +64,7 @@ def wake():
     """The knob is being turned: show the volume, even if it did not change (0 or 100)."""
     with _news() as now:
         _schedule.touch(now)
+        _ring.appear(now)
 
 
 def use(settings):
@@ -89,10 +93,11 @@ def _news():
 
 def _loop():
     global _is_new
-    drawn = None        # the frame on the panel, None: something else
+    drawn = None        # the picture on the panel, None: something else
     film = None         # the saver that is running
     told = DARK         # the last word to _on_change
     look_again = NEVER  # the moment when something is due, even without news
+    brightness = {COVER: 100, DARK: 0}
     while True:
         with _changed:
             if not _is_new:
@@ -107,6 +112,7 @@ def _loop():
         try:
             if what == SAVER:
                 options = settings.options_of(saver)
+                brightness[SAVER] = options.pop(savers.BRIGHTNESS.id)
                 if film is None or film.name != saver:
                     film = _Film(saver, options)
                 elif film.options != options:
@@ -115,11 +121,13 @@ def _loop():
                 look_again = min(look_again, film.play())
             else:
                 film = None  # it may not be needed for hours: free its memory
-            if what == COVER and frame != drawn:
-                image = picture.draw(frame.cover, frame.volume, frame.source)
-                panel.show(pixels.pack(image))
-                drawn = frame
-            panel.light(what != DARK)
+            if what == COVER:
+                image, lasts = _ring.draw(frame.cover, frame.volume, frame.muted, frame.source, now)
+                look_again = min(look_again, now + lasts)
+                if image is not drawn:
+                    panel.show(pixels.pack(image))
+                    drawn = image
+            panel.light(brightness[what])
         except Exception as error:
             # A dead thread would leave the screen frozen until somebody notices.
             print("Display failed: {!r}".format(error))

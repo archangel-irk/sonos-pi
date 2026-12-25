@@ -6,14 +6,13 @@
 
 How a part works is in its own file; README.md says which file does what.
 """
-import os
 import signal
 import sys
 import threading
 
 import display
 import knob_light
-import last_volume
+import memory
 import mirror
 import picture
 import settings
@@ -22,11 +21,10 @@ from chooser import AUTO, Chooser
 from pairing import Pairing
 from pc import PcSource
 from schedule import DARK
-from sonos import SonosSpeaker
+from sonos_home import SonosHome
 
-SPEAKER_NAME = os.environ.get("SONOS_SPEAKER", "Sonos PC")
-
-chooser = Chooser(["sonos", "pc"])
+before = memory.load()
+chooser = Chooser(before.get("source", "sonos"))
 # Every source reports from its own thread. One at a time, or two reports could mix on the screen.
 lock = threading.Lock()
 
@@ -55,6 +53,15 @@ def source_picked(name):
         refresh()
 
 
+def speaker_pinned(name):
+    """name: None for whichever plays."""
+    sonos = sources["sonos"]
+    if name is None or name in sonos.names:
+        remember_wishes(speaker=name)
+        # Without the lock here: pin() ends in source_changed(), and that one takes it.
+        sonos.pin(name)
+
+
 def question_changed():
     with lock:
         refresh()
@@ -68,11 +75,15 @@ def screen_changed(what):
 
 
 def settings_picked(values):
+    remember_wishes(**values)
+    use_settings()
+
+
+def remember_wishes(**values):
     global wishes
     with lock:
         wishes = wishes.changed(values)
         settings.save(wishes)
-        use_settings()
 
 
 def use_settings():
@@ -82,33 +93,36 @@ def use_settings():
 
 def refresh():
     """Bring the screen, the light and the PC in line with what is true now."""
-    playback = chooser.playback
+    playback, sonos = chooser.playback, sources["sonos"]
     if playback.volume is not None:
         knob_light.show(playback.volume, playback.muted)
-        last_volume.remember(playback.volume, playback.muted)
+        memory.remember(volume=playback.volume, muted=playback.muted,
+                        source=chooser.played_last, speaker=sonos.played_last)
     if pairing.asking is not None:
-        display.show(picture.question(pairing.asking), volume=None, source=None, is_playing=True)
+        display.show(picture.question(pairing.asking), volume=None, muted=False, source=None, is_playing=True)
     elif playback.online:
-        display.show(playback.cover, playback.volume, chooser.shown, playback.playing)
+        display.show(playback.cover, playback.volume, playback.muted, chooser.shown, playback.playing)
     else:
         display.turn_off()  # the light stays: it shows the last volume
     sources["pc"].tell("screen", source=chooser.shown, manual=chooser.manual, online=chooser.online,
-                       speaker=SPEAKER_NAME, now=screen_now)
+                       now=screen_now, speaker=sonos.shown or "Sonos",
+                       speakers=sonos.names, pinned=sonos.pinned)
 
 
 pairing = Pairing(on_question=question_changed)
 sources = {
-    "sonos": SonosSpeaker(SPEAKER_NAME, on_change=lambda playback: source_changed("sonos", playback)),
+    "sonos": SonosHome(on_change=lambda playback: source_changed("sonos", playback),
+                       pinned=wishes.speaker, played_last=before.get("speaker")),
     "pc": PcSource(pairing, on_change=lambda playback: source_changed("pc", playback),
-                   on_pick=source_picked, on_settings=settings_picked, on_try_out=display.try_out,
-                   on_watch=mirror.watch),
+                   on_pick=source_picked, on_pin=speaker_pinned, on_settings=settings_picked,
+                   on_try_out=display.try_out, on_watch=mirror.watch),
 }
 
 # systemd stops a service with SIGTERM. As an exception it lets "finally" below do its work.
 signal.signal(signal.SIGTERM, lambda number, frame: sys.exit(0))
 
 try:
-    knob_light.show(*last_volume.load())
+    knob_light.show(before.get("volume"), before.get("muted", False))
     knob_light.start()
     display.listen(screen_changed)
     mirror.start(sources["pc"].show)
@@ -120,4 +134,4 @@ try:
     threading.Event().wait()  # everything happens in the other threads; this one waits for SIGTERM
 finally:
     display.close()
-    last_volume.save()
+    memory.save()

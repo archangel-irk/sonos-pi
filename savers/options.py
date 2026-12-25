@@ -31,10 +31,10 @@ class _Option:
 
 
 class One(_Option):
-    """One of several. choices: {id: title}, the first one is the default."""
+    """One of several. choices: {id: title}. Without a default it is the first one."""
 
-    def __init__(self, id, title, choices):
-        super().__init__(id, title, next(iter(choices)))
+    def __init__(self, id, title, choices, default=None):
+        super().__init__(id, title, default or next(iter(choices)))
         self.choices = choices
 
     def allows(self, value):
@@ -61,15 +61,14 @@ class Color(_Option):
 
 
 class Many(_Option):
-    """Any of several, but at least one. choices: {id: title}, all of them are the default."""
+    """Any of several, or none. choices: {id: title}, all of them are the default."""
 
     def __init__(self, id, title, choices):
         super().__init__(id, title, list(choices))
         self.choices = choices
 
     def allows(self, value):
-        return (isinstance(value, list) and len(value) > 0
-                and all(isinstance(one, str) and one in self.choices for one in value))
+        return isinstance(value, list) and all(isinstance(one, str) and one in self.choices for one in value)
 
     def described(self, value):
         choices = [{"id": id, "title": title} for id, title in self.choices.items()]

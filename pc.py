@@ -8,6 +8,7 @@ of Windows, and a PC that is switched off is simply a connection that is not the
     state     running, playing, volume, muted
     cover     image                            base64 or null
     show      source                           "auto", "pc" or "sonos"
+    pin       speaker                          the only Sonos speaker to show, null: the one that plays
     settings  saver, saver_after, dark_after, options    see settings.py; only what is new is enough
     try_out   saver                            show it for a minute, null: enough
     watch     on                               the window is open: send what is on our screen
@@ -19,7 +20,7 @@ of Windows, and a PC that is switched off is simply a connection that is not the
     waiting                                    for the person at the knob
     refused
     volume    steps                            the knob was turned
-    screen    source, manual, online, speaker, now
+    screen    source, manual, online, now, speaker, speakers, pinned
     settings  saver, saver_after, dark_after, savers     with all their options, to choose from
     mirror    image                            a JPEG in base64, null: our screen is dark
     pong
@@ -43,14 +44,15 @@ LONGEST_MESSAGE = 4 * 1024 * 1024  # a cover is by far the largest
 
 
 class PcSource(Source):
-    def __init__(self, pairing, on_change, on_pick, on_settings, on_try_out, on_watch):
-        """The last four are called when somebody uses the program on the PC:
+    def __init__(self, pairing, on_change, on_pick, on_pin, on_settings, on_try_out, on_watch):
+        """The last five are called when somebody uses the program on the PC:
 
-        on_pick(source), on_settings(values), on_try_out(saver), on_watch(on).
+        on_pick(source), on_pin(speaker), on_settings(values), on_try_out(saver), on_watch(on).
         """
         super().__init__(on_change)
         self._pairing = pairing
         self._on_pick = on_pick
+        self._on_pin = on_pin
         self._on_settings = on_settings
         self._on_try_out = on_try_out
         self._on_watch = on_watch
@@ -176,6 +178,9 @@ class PcSource(Source):
             self._update(cover=covers.from_spotify(base64.b64decode(image)) if image else None)
         elif kind == "show":
             self._on_pick(str(message["source"]))
+            self._answer(link, "screen")
+        elif kind == "pin":
+            self._on_pin(message["speaker"])
             self._answer(link, "screen")
         elif kind == "settings":
             self._on_settings(message)

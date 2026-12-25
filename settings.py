@@ -17,19 +17,22 @@ class Settings:
     saver: str | None = "matrix"  # None: no saver, the cover stays until the screen goes dark
     saver_after: int = 5          # minutes of silence
     dark_after: int = 60          # minutes of silence, 0: never
+    speaker: str | None = None    # the pinned Sonos speaker, None: the one that plays
     options: dict = field(default_factory=dict)  # {"scope": {"color": "green"}}: only what was changed
 
     def options_of(self, saver):
         """The values of all options of a saver, ready for its constructor."""
         chosen = self.options.get(saver, {})
         return {option.id: option.checked(chosen.get(option.id, option.default))
-                for option in savers.find(saver).OPTIONS}
+                for option in savers.options_of(saver)}
 
     def changed(self, values):
         """Return new settings. values come from a file or from the PC: only what makes sense is taken."""
         new = {}
         if "saver" in values and (values["saver"] is None or values["saver"] in savers.NAMES):
             new["saver"] = values["saver"]
+        if "speaker" in values and isinstance(values["speaker"], str | None):
+            new["speaker"] = values["speaker"]
         for name in ("saver_after", "dark_after"):
             if name in values:
                 new[name] = max(0, min(LONGEST, int(values[name])))
@@ -47,14 +50,14 @@ class Settings:
         }
 
     def _describe(self, name):
-        saver, values = savers.find(name), self.options_of(name)
-        return {"id": name, "title": saver.TITLE,
-                "options": [option.described(values[option.id]) for option in saver.OPTIONS]}
+        values = self.options_of(name)
+        return {"id": name, "title": savers.find(name).TITLE,
+                "options": [option.described(values[option.id]) for option in savers.options_of(name)]}
 
 
 def _allowed(name, values):
     """The options of this saver that exist and make sense."""
-    return {option.id: values[option.id] for option in savers.find(name).OPTIONS
+    return {option.id: values[option.id] for option in savers.options_of(name)
             if option.id in values and option.allows(values[option.id])}
 
 

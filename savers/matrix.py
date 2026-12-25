@@ -60,7 +60,7 @@ class Matrix:
     TITLE = "Matrix"
     OPTIONS = (
         Color("color", "Color", {name: (name.capitalize(), "#%02x%02x%02x" % tint) for name, tint in TINTS.items()}),
-        One("size", "Symbols", {"normal": "Normal", "large": "Large", "small": "Small"}),
+        One("size", "Symbols", {"small": "Small", "normal": "Normal", "large": "Large"}, "normal"),
         Range("speed", "Speed"),
     )
     FPS = 30

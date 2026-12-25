@@ -16,7 +16,7 @@ def every_choice(option):
     if isinstance(option, Range):
         return [option.min, option.max]
     if isinstance(option, Many):
-        return [[one] for one in option.choices]
+        return [[], *([one] for one in option.choices)]
     return list(option.choices)
 
 
@@ -58,7 +58,7 @@ class Options(unittest.TestCase):
         one = One("size", "Size", {"small": "Small", "large": "Large"})
         many = Many("waves", "Waves", {"sine": "Sine", "square": "Square"})
         speed = Range("speed", "Speed")
-        for option, good, bad in ((color, "blue", "pink"), (one, "large", 7), (many, ["square"], []),
+        for option, good, bad in ((color, "blue", "pink"), (one, "large", 7), (many, [], ["saw"]),
                                   (many, ["sine", "square"], ["sine", "saw"]), (many, ["sine"], "sine"),
                                   (speed, 50, 49), (speed, 110, "110"), (one, "small", None), (one, "small", ["x"])):
             self.assertEqual(option.checked(good), good)
@@ -69,7 +69,7 @@ class ChosenOptions(unittest.TestCase):
     def test_one_change_leaves_the_rest(self):
         first = Settings().changed({"options": {"matrix": {"color": "red"}}})
         second = first.changed({"options": {"matrix": {"speed": 150, "nonsense": 1}, "doom": {"color": "red"}}})
-        self.assertEqual(second.options_of("matrix"), {"color": "red", "size": "normal", "speed": 150})
+        self.assertEqual(second.options_of("matrix"), {"color": "red", "size": "normal", "speed": 150, "brightness": 100})
         self.assertEqual(first.options_of("matrix")["speed"], 100)
         self.assertNotIn("doom", second.options)
 
@@ -77,12 +77,13 @@ class ChosenOptions(unittest.TestCase):
         message = json.loads(json.dumps(Settings().changed({"options": {"matrix": {"color": "red"}}}).described()))
         matrix = message["savers"][0]
         self.assertEqual((matrix["id"], matrix["title"]), ("matrix", "Matrix"))
-        color, size, speed = matrix["options"]
+        color, size, speed, brightness = matrix["options"]
         self.assertEqual((color["kind"], color["value"]), ("color", "red"))
         self.assertEqual(color["choices"][0]["title"], "Green")
         self.assertRegex(color["choices"][0]["color"], "^#[0-9a-f]{6}$")
         self.assertEqual(size["kind"], "one")
         self.assertEqual((speed["min"], speed["max"], speed["unit"]), (50, 200, "%"))
+        self.assertEqual((brightness["id"], brightness["value"]), ("brightness", 100))
 
 
 if __name__ == "__main__":

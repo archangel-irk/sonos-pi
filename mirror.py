@@ -11,8 +11,8 @@ from PIL import Image
 
 import panel
 
-EVERY = 1 / 15  # seconds. Half of the frames of a saver: a window needs no more, and the Pi has other work
-QUALITY = 85    # of the JPEG, 1 to 95
+EVERY = 1 / 30  # seconds, as often as a saver moves
+QUALITY = 90    # of the JPEG, 1 to 95
 
 _NOTHING = object()  # not None, because None means: the screen is dark
 
@@ -50,5 +50,6 @@ def _jpeg(picture):
     # "BGR;16" is how Pillow calls 16 bits with the low byte first; the panel wants the high one first.
     image = Image.frombytes("RGB", picture.shape, picture.byteswap().tobytes(), "raw", "BGR;16")
     file = io.BytesIO()
-    image.save(file, "JPEG", quality=QUALITY)
+    # subsampling: by default a JPEG keeps only a quarter of the colour. Green letters on black get blurred.
+    image.save(file, "JPEG", quality=QUALITY, subsampling=0)
     return file.getvalue()

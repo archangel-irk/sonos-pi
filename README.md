@@ -1,14 +1,17 @@
 # sonos-pi
 
-A volume knob with a round screen, on a Raspberry Pi Zero 2 W. It serves two sources: one Sonos
-speaker, and Spotify on a Windows PC.
+A volume knob with a round screen, on a Raspberry Pi Zero 2 W. It serves two sources: the Sonos
+speakers at home, and Spotify on a Windows PC.
 
 - What was started last is on the screen, and the knob changes the volume of what is on the screen.
-- The screen shows the cover, the volume and an icon of the source.
-- After five minutes of silence a screen saver starts: falling glyphs, a clock of nixie tubes, an
+- The screen shows the cover. While the volume changes, a ring of ticks, the number and an icon of the
+  source lie over it.
+- After five minutes of silence a screen saver starts: falling glyphs, a campfire, a clock of nixie tubes, an
   oscilloscope. After an hour the screen goes dark. All of it can be changed on the PC.
 - The light in the knob always shows the volume: red is silence, then green, cyan, blue, violet.
   It is bright while the knob is turned and dim the rest of the time.
+- Of the Sonos speakers it follows the one that was started last, or only the one that is pinned in
+  the program on the PC.
 - Either source may be switched off: the controller waits for it and finds it again by itself.
 - A new PC has to be allowed once: its name appears on the screen, turn the knob to the right.
 
@@ -21,29 +24,32 @@ Start with `init.py`, it is short and names every part. Then take any file, each
 | `init.py` | connects the parts | callbacks, a clean stop on SIGTERM |
 | `playback.py` | the record "what is playing" that the parts pass around | frozen dataclass |
 | `source.py` | what every source has in common | a base class |
-| `sonos.py` | finds the speaker, follows it, changes its volume | events with polling as a safety net, reconnecting |
+| `sonos_home.py` | finds all Sonos speakers, shows the one that plays | one thread for each device |
+| `sonos.py` | follows one speaker, changes its volume | events with polling as a safety net |
 | `pc.py` | Spotify on the PC: waits for the program there, understands its messages | a small network protocol |
 | `link.py` | carries messages over one connection | sockets, a thread that writes so that nobody waits |
 | `pairing.py` | lets a new PC in when a person agrees at the knob | tokens and hashes |
 | `chooser.py` | decides which source is on the screen | rules without threads or hardware, easy to test |
 | `covers.py` | gets a cover ready for the screen | a cache in memory |
-| `picture.py` | draws one frame | Pillow, smooth edges, no hardware |
+| `volume_ring.py` | the volume over the cover, while it changes | whole arrays (numpy), and only new work for each frame |
+| `picture.py` | draws the icons and the question of a new PC | Pillow, smooth edges, no hardware |
 | `schedule.py` | the rules: cover, saver or darkness | time as an argument, so a test needs no waiting |
 | `display.py` | draws what the rules say | a thread with a condition, an even tempo for moving pictures |
 | `panel.py` | sends pictures to the round screen | one thread owns the device, sending only what changed |
+| `lamp.py` | how bright the round screen is | the chip's own pulse-width modulation |
 | `savers/` | the screen savers, start with `savers/__init__.py` | drawing with whole arrays (numpy) |
 | `settings.py` | what was chosen on the PC | taking only what makes sense from outside |
 | `mirror.py` | shows the window on the PC what is on the round screen | working only while somebody looks |
 | `volume_knob.py` | reads turns, sets the LEDs | interrupts, a lock around a shared bus |
 | `colors.py` | the colour for a volume | the colour wheel (HSV) |
 | `knob_light.py` | how bright the light is and when | a small animation in a thread |
-| `last_volume.py` | remembers the volume through a power cut | sparing the SD card |
+| `memory.py` | remembers the volume and what played last through a power cut | sparing the SD card |
 
 Two things meet in one path when the knob is turned:
 
     volume_knob -> init.knob_turned -> knob_light.wake
-                                    -> sonos.change_volume -> init.source_changed -> display.show
-                                       (or pc.py)                                 -> knob_light.show
+                                    -> sonos_home.change_volume -> init.source_changed -> display.show
+                                       (or pc.py)                                      -> knob_light.show
 
 The program on the PC is in [windows/](windows/README.md), written in Rust.
 
@@ -51,11 +57,10 @@ The program on the PC is in [windows/](windows/README.md), written in Rust.
 
 - Tests, on any computer, no Raspberry Pi and no speaker needed:
   `pip install -r requirements-dev.txt`, then `python3 -m unittest discover tests`
-- One frame as a picture: `python3 picture.py cover.jpg 35 frame.png`
+- One frame as a picture: `python3 volume_ring.py cover.jpg 35 frame.png`
 - A saver as a sheet of pictures or a film: `python3 -m savers.preview matrix sheet.png`
 - `hardware_test.py`, on the Pi with `sonosd` stopped: the real screen and knob without a speaker.
 - `./deploy.sh` sends the last commit to the Pi, installs `requirements.txt` and restarts `sonosd`.
-- `SONOS_SPEAKER="Kitchen" python3 init.py` follows another speaker.
 
 ## The hardware
 
@@ -68,4 +73,6 @@ The program on the PC is in [windows/](windows/README.md), written in Rust.
   dtparam=spi=on
   # The screen uses GPIO 9 (MISO) as its data/command line, so SPI must not claim it.
   dtoverlay=spi0-2cs,no_miso
+  # The lamp behind the screen, on GPIO 19, is dimmed by the chip itself.
+  dtoverlay=pwm,pin=19,func=2
   ```

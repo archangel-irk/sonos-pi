@@ -1,4 +1,5 @@
-"""Remember the volume through a power cut, so the knob has a colour before the speaker is found.
+"""Remember a few facts through a power cut: the volume, so the knob has a colour before a speaker is
+found, and what played last, so that after a restart in silence the knob turns the same speaker.
 
 systemd makes the folder and passes its name (StateDirectory= in sonosd.service). Without systemd,
 in a test, nothing is remembered.
@@ -11,7 +12,7 @@ import threading
 SAVE_AFTER = 5  # seconds without a change: one turn of the knob is one write to the SD card
 
 _folder = os.environ.get("STATE_DIRECTORY")
-_file = pathlib.Path(_folder) / "volume.json" if _folder else None
+_file = pathlib.Path(_folder) / "memory.json" if _folder else None
 
 _lock = threading.Lock()
 _timer = None
@@ -20,20 +21,19 @@ _unsaved = None    # the same until it is written
 
 
 def load():
-    """Return (volume, muted), or (None, False) when nothing was remembered."""
+    """Return the facts by name, or nothing: the first run, a test, or a file cut short by the power."""
     try:
-        volume, muted = json.loads(_file.read_text())
-        return int(volume), bool(muted)
-    except Exception:  # the first run, a test, or a file cut short by the power
-        return None, False
+        return dict(json.loads(_file.read_text()))
+    except Exception:
+        return {}
 
 
-def remember(volume, muted):
+def remember(**facts):
     global _timer, _last, _unsaved
     with _lock:
-        if _last == [volume, muted]:
+        if _last == facts:
             return
-        _last = _unsaved = [volume, muted]
+        _last = _unsaved = facts
         if _timer is not None:
             _timer.cancel()
         _timer = threading.Timer(SAVE_AFTER, save)
@@ -51,4 +51,4 @@ def save():
             _file.write_text(json.dumps(_unsaved))
             _unsaved = None
         except OSError as error:
-            print("Volume not saved: {!r}".format(error))
+            print("Nothing remembered: {!r}".format(error))

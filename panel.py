@@ -1,4 +1,4 @@
-"""The round screen itself: send a picture to it, switch its lamp on and off.
+"""The round screen itself: send a picture to it, set its lamp.
 
 It has a thread of its own, because sending a whole picture takes 15 ms: meanwhile the display thread
 already draws the next one. Each picture is compared with the one on the panel and only the rectangle
@@ -10,6 +10,8 @@ import threading
 import numpy
 import st7789
 
+import lamp
+
 # 1.3" round LCD in the SPI slot of a Breakout Garden Mini
 _panel = st7789.ST7789(
     width=240,
@@ -18,7 +20,6 @@ _panel = st7789.ST7789(
     port=0,                       # SPI port
     cs=st7789.BG_SPI_CS_FRONT,    # which device on that port
     dc=9,                         # GPIO pin: is this byte a command or a pixel
-    backlight=19,                 # GPIO pin of the lamp behind the panel
     spi_speed_hz=80 * 1000 * 1000,
     offset_top=40,                # the chip has memory for 320 rows, the glass shows the middle ones
 )
@@ -31,13 +32,13 @@ _panel = st7789.ST7789(
 _panel.command(st7789.ST7789_MADCTL)
 _panel.data(0)
 
-_jobs = queue.Queue(maxsize=1)  # what to do next: a picture to send, or True and False for the lamp
+_jobs = queue.Queue(maxsize=1)  # what to do next: a picture to send, or a number for the lamp
 
 _seen = None                    # the picture that people see now, None: dark
 
 _lock = threading.Lock()        # close() comes from another thread; it guards everything below
 _shown = None                   # pixels now in the panel's memory, None: unknown
-_is_on = True                   # the library turns the panel on
+_brightness = 100               # percent. The library turns the panel on
 _closed = False
 
 
@@ -46,8 +47,9 @@ def show(picture):
     _jobs.put(picture.copy())  # whoever drew it may already draw the next one into the same memory
 
 
-def light(on):
-    _jobs.put(on)
+def light(brightness):
+    """brightness: percent, 0 is dark."""
+    _jobs.put(brightness)
 
 
 def seen():
@@ -59,7 +61,7 @@ def close():
     """Dark at once and for good. For the very end of the program."""
     global _closed
     with _lock:
-        _switch(False)
+        _set_light(0)
         _closed = True
 
 
@@ -71,11 +73,11 @@ def _loop():
             with _lock:
                 if _closed:
                     pass
-                elif isinstance(job, bool):
-                    _switch(job)
-                else:
+                elif isinstance(job, numpy.ndarray):
                     _send(job)
-                _seen = _shown if _is_on else None
+                else:
+                    _set_light(job)
+                _seen = _shown if _brightness else None
         except Exception as error:
             # A dead thread would leave the screen frozen until somebody notices.
             print("Panel failed: {!r}".format(error))
@@ -109,19 +111,19 @@ def _write(pixels):
     _panel._spi.writebytes2(pixels)
 
 
-def _switch(on):
-    global _is_on
-    if on == _is_on:
+def _set_light(brightness):
+    global _brightness
+    if brightness == _brightness:
         return
-    if on:
+    if not _brightness:
         _panel.command(st7789.ST7789_DISPON)
-        _panel.set_backlight(1)
-    else:
-        _panel.set_backlight(0)
+    lamp.shine(brightness)
+    if not brightness:
         _panel.command(st7789.ST7789_DISPOFF)
-    _is_on = on
+    _brightness = brightness
 
 
-# The panel starts lit, with whatever was in its memory: dark until the first picture.
-_switch(False)
+# The panel may have something old in its memory: dark until the first picture.
+lamp.start()
+_set_light(0)
 threading.Thread(target=_loop, name="panel", daemon=True).start()
