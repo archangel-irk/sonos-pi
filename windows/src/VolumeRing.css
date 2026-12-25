@@ -31,13 +31,19 @@
   stroke-width: 2.5;
   stroke-linecap: round;
   opacity: 0.2;
+  transition: opacity 160ms;
 
   &.is-lit { opacity: 1; }
 }
 
 .ring.is-quiet .tick { stroke: #fff; }
 
-/* The hand has no transition on purpose: it shows the volume as it is, exactly under the finger. */
+/* Like the hand of a gauge: quick, but without a jerk. */
+.ring-hand,
+.ring-number {
+  transition: transform 120ms ease-out;
+}
+
 .ring-hand {
   transform: rotate(var(--angle));
   stroke: var(--accent);
@@ -64,6 +70,11 @@
   touch-action: none;
 
   &:active { cursor: grabbing; }
+}
+
+/* A hand that is dragged must be exactly under the finger. */
+.ring:has(.ring-grip:active, .ring-screen:active) :is(.ring-hand, .ring-number, .tick) {
+  transition: none;
 }
 
 .ring-focus {
