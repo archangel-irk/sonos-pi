@@ -2,7 +2,7 @@
 //! connection breaks start again.
 
 use std::io::{BufRead, BufReader, Error, ErrorKind, Result, Write};
-use std::net::{Shutdown, TcpStream, ToSocketAddrs};
+use std::net::{Shutdown, SocketAddr, TcpStream, ToSocketAddrs};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -95,11 +95,7 @@ fn hang_up(stream: &TcpStream) {
 
 fn connect(app: &AppHandle, tray: &Tray) -> std::result::Result<(TcpStream, BufReader<TcpStream>), End> {
     let mut settings = Settings::load(app);
-    let address = (settings.controller.as_str(), PORT)
-        .to_socket_addrs()?
-        .find(|address| address.is_ipv4()) // the controller listens on IPv4 only
-        .ok_or(ErrorKind::HostUnreachable)
-        .map_err(Error::from)?;
+    let address = find(&settings.controller)?;
     let stream = TcpStream::connect_timeout(&address, CONNECT_WITHIN)?;
     stream.set_nodelay(true)?; // a small message goes out at once
     stream.set_write_timeout(Some(SILENCE_IS_GONE))?;
@@ -123,6 +119,19 @@ fn connect(app: &AppHandle, tray: &Tray) -> std::result::Result<(TcpStream, BufR
             _ => {}
         }
     }
+}
+
+/// The address behind a name. A ".local" name is answered by the controller itself; when Windows does
+/// not hear it, the router may know the same name without the ending.
+fn find(name: &str) -> Result<SocketAddr> {
+    let look_up = |name: &str| (name, PORT).to_socket_addrs();
+    look_up(name)
+        .or_else(|error| match name.strip_suffix(".local") {
+            Some(short) => look_up(short),
+            None => Err(error),
+        })?
+        .find(SocketAddr::is_ipv4) // the controller listens on IPv4 only
+        .ok_or_else(|| ErrorKind::HostUnreachable.into())
 }
 
 /// From the controller. Returns when the connection is over.
