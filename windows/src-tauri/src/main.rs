@@ -11,6 +11,7 @@
 // A program for Windows normally opens a black console window too. Not in the released version.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod cover;
 mod link;
 mod media;
 mod messages;

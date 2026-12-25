@@ -27,6 +27,7 @@ controller: `media.rs`, `spotify.rs`, `link.rs`.
 | `messages.rs` | what the program and the controller say to each other | enums with data, JSON written by the compiler |
 | `spotify.rs` | the thread that owns everything about Spotify | `match`, one loop for all events |
 | `media.rs` | track and cover, from the media controls of Windows | `Option`, `Result` and `?`, closures |
+| `cover.rs` | waits for the cover of a new track | time: `Instant`, `Duration` |
 | `volume.rs` | the volume of Spotify in the mixer of Windows | COM and `unsafe`, a trait (`Default`) |
 | `link.rs` | the connection with the controller | errors as values, scoped threads that borrow |
 | `settings.rs` | the settings file | reading JSON with defaults |

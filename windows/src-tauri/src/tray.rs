@@ -10,10 +10,11 @@ use tauri_plugin_autostart::ManagerExt;
 use crate::messages::{Source, ToController};
 use crate::update;
 
+/// A source, its name inside the program, its text in the menu.
 const SOURCES: [(Source, &str, &str); 3] = [
-    (Source::Auto, "auto", "Auto: what was started last"),
-    (Source::Pc, "pc", "Spotify on this PC"),
-    (Source::Sonos, "sonos", "Sonos"),
+    (Source::Auto, "auto", "On the screen: what was started last"),
+    (Source::Pc, "pc", "On the screen: Spotify on this PC"),
+    (Source::Sonos, "sonos", "On the screen: Sonos"),
 ];
 
 /// Cloning it is cheap: all copies are about the same icon.
@@ -21,6 +22,7 @@ const SOURCES: [(Source, &str, &str); 3] = [
 pub struct Tray {
     icon: TrayIcon,
     status: MenuItem<Wry>,
+    connect: MenuItem<Wry>,
     update: MenuItem<Wry>,
     sources: Vec<(Source, CheckMenuItem<Wry>)>,
 }
@@ -47,7 +49,7 @@ impl Tray {
             starts_with_windows,
             nothing,
         )?;
-        let version = format!("Version {}, check for a new one", app.package_info().version);
+        let version = format!("Version {}. Check for a new one", app.package_info().version);
         let update = MenuItem::with_id(app, "update", version, true, nothing)?;
         let quit = MenuItem::with_id(app, "quit", "Quit", true, nothing)?;
 
@@ -65,7 +67,7 @@ impl Tray {
             .show_menu_on_left_click(true)
             .build(app)?;
 
-        let tray = Tray { icon, status, update, sources };
+        let tray = Tray { icon, status, connect, update, sources };
         let for_clicks = tray.clone();
         tray.icon.on_menu_event(move |app, event| match event.id.as_ref() {
             "connect" => {
@@ -85,6 +87,7 @@ impl Tray {
 
     pub fn connected(&self) {
         self.set_status("Connected to the controller");
+        let _ = self.connect.set_enabled(false);
         let _ = self.icon.set_icon(Some(include_image!("icons/tray-on.png")));
     }
 
@@ -94,6 +97,7 @@ impl Tray {
 
     pub fn not_connected(&self, why: &str) {
         self.set_status(&format!("No controller: {why}"));
+        let _ = self.connect.set_enabled(true);
         let _ = self.icon.set_icon(Some(include_image!("icons/tray-off.png")));
         for (_, item) in &self.sources {
             let _ = item.set_enabled(false);
@@ -103,9 +107,11 @@ impl Tray {
     /// The controller decides what is on its screen, the menu only repeats it.
     pub fn screen(&self, shown: Source, manual: bool, online: &[Source]) {
         let chosen = if manual { shown } else { Source::Auto };
-        for (source, item) in &self.sources {
+        for ((source, item), (_, _, text)) in self.sources.iter().zip(SOURCES) {
+            let is_there = *source == Source::Auto || online.contains(source);
             let _ = item.set_checked(*source == chosen);
-            let _ = item.set_enabled(*source == Source::Auto || online.contains(source));
+            let _ = item.set_enabled(is_there);
+            let _ = item.set_text(if is_there { text.to_string() } else { format!("{text} (it is off)") });
         }
     }
 

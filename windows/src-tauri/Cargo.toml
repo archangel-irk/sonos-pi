@@ -1,6 +1,6 @@
 [package]
 name = "sonosc"
-version = "0.1.1"
+version = "0.1.2"
 description = "Shows Spotify on the volume controller and lets its knob change the volume"
 edition = "2024"
 publish = false

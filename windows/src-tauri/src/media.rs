@@ -14,6 +14,9 @@ use windows::core::Result;
 
 use crate::spotify::Command;
 
+/// Bytes read at once.
+const PIECE: u32 = 64 * 1024;
+
 pub struct Media {
     manager: Manager,
     /// `None`: Spotify is not running, or has not played anything yet.
@@ -81,6 +84,15 @@ impl Media {
         })
     }
 
+    /// The title and the artist, empty when there is no Spotify.
+    pub fn track(&self) -> Result<String> {
+        let Some(session) = &self.session else {
+            return Ok(String::new());
+        };
+        let track = session.TryGetMediaPropertiesAsync()?.join()?;
+        Ok(format!("{} - {}", track.Title()?, track.Artist()?))
+    }
+
     /// The picture file of the cover, exactly as Spotify gave it to Windows.
     pub fn cover(&self) -> Result<Option<Vec<u8>>> {
         let Some(session) = &self.session else {
@@ -90,11 +102,18 @@ impl Media {
             return Ok(None);
         };
         let stream = picture.OpenReadAsync()?.join()?;
-        let size = stream.Size()? as u32;
         let reader = DataReader::CreateDataReader(&stream.GetInputStreamAt(0)?)?;
-        let loaded = reader.LoadAsync(size)?.join()?;
-        let mut file = vec![0; loaded as usize];
-        reader.ReadBytes(&mut file)?;
+        // The size of the stream is not to be trusted: Spotify may still be filling it.
+        let mut file = Vec::new();
+        loop {
+            let loaded = reader.LoadAsync(PIECE)?.join()? as usize;
+            if loaded == 0 {
+                break;
+            }
+            let start = file.len();
+            file.resize(start + loaded, 0);
+            reader.ReadBytes(&mut file[start..])?;
+        }
         Ok(if file.is_empty() { None } else { Some(file) })
     }
 }

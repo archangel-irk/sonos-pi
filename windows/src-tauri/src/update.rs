@@ -33,9 +33,9 @@ fn check(app: &AppHandle, tray: &Tray, log: &SyncSender<ToController>) {
     tray.set_update("Checking for a new version");
     // The updater is written with `async`; a thread that has nothing else to do can simply wait.
     match tauri::async_runtime::block_on(install_newer(app, tray)) {
-        Ok(()) => tray.set_update(&format!("Version {version} is the latest")),
+        Ok(()) => tray.set_update(&format!("Version {version}, the latest. Check again")),
         Err(error) => {
-            tray.set_update(&format!("Version {version}, the check failed"));
+            tray.set_update(&format!("Version {version}, the check failed. Try again"));
             let _ = log.try_send(ToController::Log { text: format!("Update: {error}") });
         }
     }
