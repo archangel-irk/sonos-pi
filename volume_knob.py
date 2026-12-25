@@ -1,110 +1,69 @@
-#!/usr/bin/env python3
-import signal
-import colorsys
-import time
-import RPi.GPIO as GPIO
-import ioexpander as io
-import atexit
-atexit.register(GPIO.cleanup)
+"""The knob: reports turns, and sets the light inside it.
 
-# https://github.com/pimoroni/ioe-python/blob/master/examples/rotary.py
+It is an RGB Encoder Breakout: a small chip on the I2C bus counts the steps of the knob and drives
+three LEDs. When a step happens the chip pulls a wire (GPIO 4) low, so we never have to ask it
+"anything new?" in a loop. https://github.com/pimoroni/ioe-python/blob/master/examples/rotary.py
+"""
+import threading
 
-# print("""rotary.py
-#
-# Change the I2C_ADDR to:
-#  - 0x0F to use with the Rotary Encoder breakout.
-#  - 0x18 to use with IO Expander.
-#
-# Press Ctrl+C to exit.
-#
-# """)
+import ioexpander
 
-I2C_ADDR = 0x0F  # 0x18 for IO Expander, 0x0F for the encoder breakout
+I2C_ADDRESS = 0x0F
+INTERRUPT_PIN = 4  # GPIO
 
-PIN_RED = 1
-PIN_GREEN = 7
-PIN_BLUE = 2
+# Legs of the chip, fixed by the board
+PIN_RED, PIN_GREEN, PIN_BLUE = 1, 7, 2
+ENCODER = 1  # the first of the chip's four counters
+ENCODER_A, ENCODER_B, ENCODER_C = 12, 3, 11
 
-POT_ENC_A = 12
-POT_ENC_B = 3
-POT_ENC_C = 11
+PERIOD = 255  # an LED is dimmed by blinking fast; this is the number of brightness steps
 
-BRIGHTNESS = 1                  # Effectively the maximum fraction of the period that the LED will be on
-PERIOD = int(255 / BRIGHTNESS)  # Add a period large enough to get 0-255 steps at the desired brightness
+_chip = ioexpander.IOE(i2c_addr=I2C_ADDRESS, interrupt_pin=INTERRUPT_PIN)
+_chip.enable_interrupt_out(pin_swap=True)
+_chip.setup_rotary_encoder(ENCODER, ENCODER_A, ENCODER_B, pin_c=ENCODER_C)
+_chip.set_pwm_period(PERIOD)
+_chip.set_pwm_control(divider=2)  # blink as fast as the chip can, the eye sees no flicker
+for _pin in (PIN_RED, PIN_GREEN, PIN_BLUE):
+    _chip.set_mode(_pin, ioexpander.PWM, invert=True)
 
-ioe = io.IOE(i2c_addr=I2C_ADDR, interrupt_pin=4)
-
-# Swap the interrupt pin for the Rotary Encoder breakout
-if I2C_ADDR == 0x0F:
-    ioe.enable_interrupt_out(pin_swap=True)
-
-ioe.setup_rotary_encoder(1, POT_ENC_A, POT_ENC_B, pin_c=POT_ENC_C)
-
-ioe.set_pwm_period(PERIOD)
-ioe.set_pwm_control(divider=2)  # PWM as fast as we can to avoid LED flicker
-
-ioe.set_mode(PIN_RED, io.PWM, invert=True)
-ioe.set_mode(PIN_GREEN, io.PWM, invert=True)
-ioe.set_mode(PIN_BLUE, io.PWM, invert=True)
-
-print("Running LED with {} brightness steps.".format(int(PERIOD * BRIGHTNESS)))
-
-count = 0
-r, g, b, = 0, 0, 0
-
-# while True:
-#     if ioe.get_interrupt():
-#         count = ioe.read_rotary_encoder(1)
-#         ioe.clear_interrupt()
-#
-#     h = (count % 360) / 360.0
-#     r, g, b = [int(c * PERIOD * BRIGHTNESS) for c in colorsys.hsv_to_rgb(h, 1.0, 1.0)]
-#     ioe.output(PIN_RED, r)
-#     ioe.output(PIN_GREEN, g)
-#     ioe.output(PIN_BLUE, b)
-#
-#     print(count, r, g, b)
-#
-#     time.sleep(1.0 / 30)
+# The knob's thread reads turns while the light's thread sets colours. One request to the chip is
+# several messages on the bus, and they must not mix.
+_chip_lock = threading.Lock()
 
 
-def volume_changed(channel, callback=None):
-    global count, r, g, b
-
-    delta = ioe.read_rotary_encoder(1)
-    ioe.clear_interrupt()
-    ioe.clear_rotary_encoder(1)
-
-    if callback is not None:
-        callback(delta)
-
-    count += delta
-
-    # was 360
-    h = (count % 50) / 50.0
-    r, g, b = [int(c * PERIOD * BRIGHTNESS) for c in colorsys.hsv_to_rgb(h, 1.0, 1.0)]
-    ioe.output(PIN_RED, r)
-    ioe.output(PIN_GREEN, g)
-    ioe.output(PIN_BLUE, b)
-
-    # print(delta, r, g, b)
+def set_light(red, green, blue):
+    """Each from 0.0 to 1.0."""
+    with _chip_lock:
+        # load=False: the chip keeps the value and waits, so all three colours change together.
+        _chip.output(PIN_RED, round(red * PERIOD), load=False)
+        _chip.output(PIN_GREEN, round(green * PERIOD), load=False)
+        _chip.output(PIN_BLUE, round(blue * PERIOD))
 
 
-def listen_volume_change(callback=None):
-    # Clear before listen to interrupt.
-    # Seems like "RGB Encoder Breakout" stores the interrupt flag in some of "Nuvoton microcontroller" registers.
-    # Probably sometimes when program exits the interrupt flag is not cleared.
-    # Then when new program starts it will not get new interrupts because the flag is not changing, it's already set and
-    # was not cleared.
-    # Fixes "Stop reacting on volume change".
-    ioe.clear_interrupt()
-    ioe.clear_rotary_encoder(1)
-
-    ioe.on_interrupt(lambda channel: volume_changed(channel, callback))
-    # ioe._gpio.add_event_detect(self._interrupt_pin, self._gpio.FALLING, callback=callback, bouncetime=1)
-    print("Init volume knob")
+def listen(on_turn):
+    """Call on_turn(steps) for every turn: positive is clockwise, fast turns come as one number."""
+    threading.Thread(target=_watch, args=(on_turn,), name="knob", daemon=True).start()
 
 
-if __name__ == '__main__':
-    listen_volume_change()
-    signal.pause()
+def _watch(on_turn):
+    pulled = threading.Event()
+    # The callback runs in the GPIO library's own thread, so it only raises a flag.
+    _chip.on_interrupt(lambda pin: pulled.set())
+    last = 0  # the counter was set to zero above, in setup_rotary_encoder()
+    while True:
+        try:
+            # Looking at the wire once a second as well: the previous run of the program can leave it
+            # low, or a pull can be missed, and then no new pull would ever come.
+            if not pulled.wait(timeout=1) and not _chip.get_interrupt():
+                continue
+            pulled.clear()
+            with _chip_lock:
+                # In this order: a step made after the first line pulls the wire again.
+                _chip.clear_interrupt()
+                count = _chip.read_rotary_encoder(ENCODER)
+            steps, last = count - last, count
+            if steps:
+                on_turn(steps)
+        except Exception as error:
+            # A dead thread would leave a dead knob in a program that looks healthy.
+            print("Knob failed: {!r}".format(error))

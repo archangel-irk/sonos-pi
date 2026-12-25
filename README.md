@@ -1,9 +1,50 @@
 # sonos-pi
 
-A volume knob with a screen for one Sonos speaker, on a Raspberry Pi Zero 2 W.
+A volume knob with a round screen for one Sonos speaker, on a Raspberry Pi Zero 2 W.
 
-- Screen: Pimoroni Pirate Audio, 240x240 ST7789 on SPI. Knob: Pimoroni RGB Encoder Breakout on I2C.
-- System: Raspberry Pi OS Lite, Debian 13. In `/boot/firmware/config.txt`:
+- The screen shows the cover, the volume and an icon of the source. It goes dark after five minutes
+  of silence and stays on while music plays.
+- The light in the knob always shows the volume: red is silence, then green, cyan, blue, violet.
+  It is bright while the knob is turned and dim the rest of the time.
+- The speaker may be switched off: the controller waits for it and finds it again by itself.
+
+## How the code is laid out
+
+Start with `init.py`, it is short and names every part. Then take any file, each does one job:
+
+| File | Job | Worth learning from it |
+|---|---|---|
+| `init.py` | connects the parts | callbacks, a clean stop on SIGTERM |
+| `playback.py` | the record "what is playing" that the parts pass around | frozen dataclass |
+| `sonos.py` | finds the speaker, follows it, changes its volume | events with polling as a safety net, reconnecting |
+| `covers.py` | downloads a cover | a cache in memory |
+| `picture.py` | draws one frame | Pillow, smooth edges, no hardware |
+| `display.py` | puts frames on the panel, turns it off | one thread owns the device, sending only what changed |
+| `volume_knob.py` | reads turns, sets the LEDs | interrupts, a lock around a shared bus |
+| `colors.py` | the colour for a volume | the colour wheel (HSV) |
+| `knob_light.py` | how bright the light is and when | a small animation in a thread |
+| `last_volume.py` | remembers the volume through a power cut | sparing the SD card |
+
+Two things meet in one path when the knob is turned:
+
+    volume_knob -> init.knob_turned -> knob_light.wake
+                                    -> sonos.change_volume -> init.speaker_changed -> display.show
+                                                                                   -> knob_light.show
+
+## Working on it
+
+- Tests, on any computer, no Raspberry Pi and no speaker needed:
+  `pip install -r requirements-dev.txt`, then `python3 -m unittest discover tests`
+- One frame as a picture: `python3 picture.py cover.jpg 35 frame.png`
+- `hardware_test.py`, on the Pi with `sonosd` stopped: the real screen and knob without a speaker.
+- `./deploy.sh` sends the last commit to the Pi, installs `requirements.txt` and restarts `sonosd`.
+- `SONOS_SPEAKER="Kitchen" python3 init.py` follows another speaker.
+
+## The hardware
+
+- Pimoroni 1.3" round LCD, 240x240, ST7789, in the SPI slot of a Breakout Garden Mini.
+- Pimoroni RGB Encoder Breakout in an I2C slot.
+- Raspberry Pi OS Lite, Debian 13. In `/boot/firmware/config.txt`:
 
   ```
   dtparam=i2c_arm=on
@@ -11,6 +52,3 @@ A volume knob with a screen for one Sonos speaker, on a Raspberry Pi Zero 2 W.
   # The screen uses GPIO 9 (MISO) as its data/command line, so SPI must not claim it.
   dtoverlay=spi0-2cs,no_miso
   ```
-
-- `./deploy.sh` sends the last commit to the Pi, installs `requirements.txt` and restarts `sonosd`.
-- `hardware_test.py` checks the screen and the knob without a speaker.

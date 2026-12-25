@@ -1,162 +1,143 @@
-#!/usr/bin/env python3
-import os
+"""One Sonos speaker: find it, follow it, change its volume.
+
+The speaker tells us that something changed by an event; we do not take the event apart, we ask the
+speaker what is true now. Every CHECK_EVERY seconds we ask even without an event, so a lost one
+heals itself. https://docs.python-soco.com
+"""
+import queue
+import threading
 import time
-import urllib.request
-from urllib.parse import urlparse
-from urllib.parse import parse_qs
-from urllib.parse import unquote
-from pprint import pprint
+from dataclasses import replace
+
 import soco
-import display
 
-# print(device.set_relative_volume(-5))
-# print(device.get_current_track_info())
+import covers
+from playback import Playback
 
-SPEAKER_NAME = os.environ.get("SONOS_SPEAKER", "Sonos PC")
-DISCOVERY_INTERVAL = 15  # seconds between searches while the speaker is off
+soco.config.REQUEST_TIMEOUT = 5  # seconds, the default of 20 is a long time to hold a knob
 
-device = None
-last_album_art_url = None
-cached_volume = None
-last_evented_volume = None
-ignore_volume_events = False
+SEARCH_EVERY = 15  # seconds, while the speaker is off
+CHECK_EVERY = 30   # seconds, while it is on
+GIVE_UP_AFTER = 3  # failed questions in a row: the speaker is gone
 
-# album_art.display_current_playing_art(device)
-
-# url can be:
-# 1. If a song played from spotify app the url will be like
-#    https://i.scdn.co/image/ab67616d0000b2731d31a4969ceaaaa91c52e025
-# 2. If a song played from sonos app the url will be like
-#    http://10.0.1.9:1400/getaa?s=1&u=x-sonos-spotify%3aspotify%253atrack%253a2GR2ljPQLtDfQsYd14Uxrm%3fsid%3d9%26flags%3d8232%26sn%3d1
-
-# Examples of art URLs through sonos
-# http://10.0.1.4:1400/getaa?s=1&u=x-sonos-spotify%3aspotify%253atrack%253a3VpxEo6vMpi4rQ6t2WVVkK%3fsid%3d9%26flags%3d8232%26sn%3d1
-# http://10.0.1.4:1400/getaa?s=1&u=x-sonos-spotify%3aspotify%253atrack%253a3DjBDQs8ebkxMBo2V8V3SH%3fsid%3d9%26flags%3d32
-
-# print(device.get_current_transport_info())
-# print('Volume: ', device.volume)
-
-# Decrease volume by
-# device.set_relative_volume(-3)
-# Increase volume by
-# device.set_relative_volume(3)
-
-# Play / Pause button
-# playback = device.get_current_transport_info()
-# playback_state = playback.get('current_transport_state')
-# if playback_state == 'PAUSED_PLAYBACK':
-#    device.play()
-# elif playback_state == 'PLAYING':
-#    device.pause()
-# print(device.get_current_track_info())
+# Turn the knob, and the speaker's reports about the earlier steps still arrive for a moment.
+# Showing them would make the number jump back.
+KNOB_IS_RIGHT_FOR = 2  # seconds
 
 
-def wait_for_device():
-    """Block until the speaker is on the network, then remember it."""
-    global device
-    waiting = False
-    while True:
-        try:
-            device = soco.discovery.by_name(SPEAKER_NAME)
-        except Exception as error:
-            # The network can be down, or a speaker can disappear in the middle of a search.
-            print("Search failed: {!r}".format(error))
-            device = None
-        if device is not None:
-            print("Found '{}' at {}".format(SPEAKER_NAME, device.ip_address))
+class SonosSpeaker:
+    def __init__(self, name, on_change):
+        """on_change(playback) must be quick: the knob waits for it."""
+        self.name = name
+        self._on_change = on_change
+        self._playback = Playback()
+        self._lock = threading.Lock()  # the knob's thread and run() both change the playback
+        self._device = None            # None while the speaker is not there
+        self._knob_is_right_until = 0.0
+        self._said = None
+
+    def run(self):
+        """Look for the speaker, follow it until it is gone, start again. Never returns."""
+        while True:
+            try:
+                # The network can be down, or a speaker can disappear in the middle of a search.
+                device = soco.discovery.by_name(self.name)
+                if device is None:
+                    self._say("'{}' is not on the network, waiting for it".format(self.name))
+                else:
+                    self._follow(device)
+            except Exception as error:
+                self._say("Cannot follow '{}': {}".format(self.name, _describe(error)))
+            self._update(online=False, playing=False)
+            time.sleep(SEARCH_EVERY)
+
+    def change_volume(self, steps):
+        """Called from the knob's thread."""
+        device = self._device
+        if device is None:
             return
-        if not waiting:
-            print("'{}' is not on the network, waiting for it".format(SPEAKER_NAME))
-            display.turn_off_display()
-            waiting = True
-        time.sleep(DISCOVERY_INTERVAL)
+        self._knob_is_right_until = time.monotonic() + KNOB_IS_RIGHT_FOR
+        try:
+            device.mute = False  # a new volume does not unmute a speaker by itself
+            volume = device.set_relative_volume(steps)
+        except Exception as error:
+            print("Volume not changed: {}".format(_describe(error)))
+            self._knob_is_right_until = 0.0
+            return
+        self._knob_is_right_until = time.monotonic() + KNOB_IS_RIGHT_FOR
+        self._update(volume=volume, muted=False)
+
+    def _follow(self, device):
+        """Return only by an exception: the speaker is gone."""
+        events = queue.Queue()
+        subscriptions = []
+        try:
+            for service in (device.avTransport, device.renderingControl):
+                subscriptions.append(service.subscribe(auto_renew=True, event_queue=events))
+            self._update(online=True, **self._read_track(device), **self._read_volume(device))
+            self._device = device
+            self._say("Following '{}' at {}".format(self.name, device.ip_address))
+            failures = 0
+            while True:
+                changed = _wait_for_events(events, timeout=CHECK_EVERY)
+                try:
+                    if "AVTransport" in changed or not changed:
+                        self._update(**self._read_track(device))
+                    if "RenderingControl" in changed or not changed:
+                        self._update(**self._read_volume(device))
+                    failures = 0
+                except Exception:
+                    failures += 1
+                    if failures == GIVE_UP_AFTER:
+                        raise
+                if not all(subscription.is_subscribed for subscription in subscriptions):
+                    raise ConnectionError("the speaker dropped a subscription")
+        finally:
+            self._device = None
+            for subscription in subscriptions:
+                subscription.unsubscribe(strict=False)
+
+    def _read_track(self, device):
+        # In a group only its coordinator knows what is playing, the others just follow it.
+        group = device.group
+        leader = group.coordinator if group and group.coordinator else device
+        state = leader.get_current_transport_info()["current_transport_state"]
+        cover_url = leader.get_current_track_info()["album_art"]
+        return {"playing": state in ("PLAYING", "TRANSITIONING"), "cover": covers.load(cover_url)}
+
+    def _read_volume(self, device):
+        volume, muted = device.volume, device.mute
+        if time.monotonic() < self._knob_is_right_until:
+            return {}
+        return {"volume": volume, "muted": muted}
+
+    def _update(self, **changes):
+        with self._lock:
+            playback = replace(self._playback, **changes)
+            if playback != self._playback:
+                self._playback = playback
+                self._on_change(playback)
+
+    def _say(self, message):
+        """The search repeats for hours, and the journal needs every message once."""
+        if message != self._said:
+            print(message)
+            self._said = message
 
 
-def is_reachable():
+def _describe(error):
+    # Network errors carry an address in memory in their text, so each one would look new.
+    return type(error).__name__ if isinstance(error, OSError) else repr(error)
+
+
+def _wait_for_events(events, timeout):
+    """Return the names of the services that reported a change, an empty set after the timeout."""
+    names = set()
     try:
-        get_volume()
-        return True
-    except Exception as error:
-        print("'{}' does not answer: {!r}".format(SPEAKER_NAME, error))
-        return False
-
-
-def subscribe_volume():
-    return device.renderingControl.subscribe(auto_renew=True)
-
-
-def subscribe_current_track():
-    # Subscribe to AV events
-    # http://docs.python-soco.com/en/latest/api/soco.events.html
-    return device.avTransport.subscribe(auto_renew=True)
-
-
-def get_volume():
-    return device.volume
-
-
-def set_relative_volume(delta):
-    global cached_volume
-    # Unmute the device first.
-    # The device can be playing the music but being muted
-    # changing the volume doesn't unmute the device,
-    # so we need to do it manually.
-    device.mute = False
-    new_volume = device.set_relative_volume(delta)
-    cached_volume = new_volume
-
-
-def display_current_album_art():
-    global last_album_art_url
-    # Get Art URL from device current track playing.
-    track_info = device.get_current_track_info()
-    url = track_info['album_art']
-    if url == '' or url == last_album_art_url:
-        return
-    print("COVER_URL: ", url)
-    filepath = download_art(url)
-    display.display_local_image_file(filepath)
-    last_album_art_url = url
-
-
-COVERS_DIR = "/tmp/sonosd/covers/"
-
-
-def download_art(url):
-    # Make sure the temp covers folder exists. Create if doesn't exist.
-    os.makedirs(COVERS_DIR, exist_ok=True)
-
-    filename = get_track_filename(url)
-    # Construct a file path
-    filepath = COVERS_DIR + filename
-
-    print("filepath: ", filepath)
-
-    # Download the image
-    urllib.request.urlretrieve(url, filepath)
-    return filepath
-
-
-def get_track_filename(url):
-    # process sonos type url
-    # http://10.0.1.9:1400/getaa?s=1&u=x-sonos-spotify%3aspotify%253atrack%253a2GR2ljPQLtDfQsYd14Uxrm%3fsid%3d9%26flags%3d8232%26sn%3d1
-    if 'x-sonos-spotify' in url:
-        parsed_url = urlparse(url)
-        # https://github.com/jishi/node-sonos-http-api/blob/1fa4cdc998d6cf7b0448a2c622b51d352dd05a0b/lib/actions/spotify.js#L20
-        # sonos uri looks like "x-sonos-spotify:${encodedSpotifyUri}?sid=${sid}&flags=32&sn=1"
-        sonos_uri = parse_qs(parsed_url.query)['u'][0]
-        # take the encodedSpotifyUri part from sonos uri
-        spotify_uri_encoded = sonos_uri.removeprefix('x-sonos-spotify:').split('?')[0]
-        # https://developer.spotify.com/documentation/web-api/concepts/spotify-uris-ids
-        # get "spotify:track:4YxrU1KNuhskMAQztkACrA"
-        spotify_uri = unquote(spotify_uri_encoded)
-        # The base-62 identifier found at the end of the Spotify URI (see above) for an artist, track, album, playlist, etc.
-        spotify_id = spotify_uri.split(':')[2]
-        filehash = spotify_id
-
-    else:
-        # url example: https://i.scdn.co/image/ab67616d0000b2731d31a4969ceaaaa91c52e025
-        # Get the last "hash" as a name
-        filehash = url.split('/')[-1]
-
-    return filehash + ".jpg"
+        while True:
+            # Wait for the first event only. The rest of a burst is here already, and one question
+            # to the speaker answers them all.
+            event = events.get(timeout=0 if names else timeout)
+            names.add(event.service.service_type)
+    except queue.Empty:
+        return names

@@ -1,0 +1,4 @@
+# What the tests need. The libraries of the screen and the knob are replaced by fakes there.
+soco==0.33.2
+pillow==13.0.0
+numpy
