@@ -20,7 +20,7 @@ of Windows, and a PC that is switched off is simply a connection that is not the
     waiting                                    for the person at the knob
     refused
     volume    steps                            the knob was turned
-    screen    source, manual, online, now, speaker, speakers, pinned
+    screen    source, manual, online, now, volume, muted, speaker, speakers, pinned
     settings  saver, saver_after, dark_after, savers     with all their options, to choose from
     mirror    image                            a JPEG in base64, null: our screen is dark
     pong

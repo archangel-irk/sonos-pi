@@ -105,7 +105,7 @@ def refresh():
     else:
         display.turn_off()  # the light stays: it shows the last volume
     sources["pc"].tell("screen", source=chooser.shown, manual=chooser.manual, online=chooser.online,
-                       now=screen_now, speaker=sonos.shown or "Sonos",
+                       now=screen_now, volume=playback.volume, muted=playback.muted, speaker=sonos.shown or "Sonos",
                        speakers=sonos.names, pinned=sonos.pinned)
 
 
