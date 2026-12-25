@@ -1,8 +1,8 @@
 """The round screen: puts frames on the panel and turns it off when nothing happens.
 
-One thread owns the panel. The functions other files call only write down what should be on the
-screen and wake that thread, so fast turns of the knob collapse into the latest number instead of
-queueing up. Each new frame is compared with the one already on the panel and only the rectangle
+One thread draws. The functions other files call only write down what should be on the screen and
+wake that thread, so fast turns of the knob collapse into the latest number instead of queueing up.
+Only close() goes to the panel directly, because the program ends right after it. Each new frame is compared with the one already on the panel and only the rectangle
 that differs is sent: redrawing all 240x240 pixels for every step of the knob was seen as flicker.
 """
 import threading

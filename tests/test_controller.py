@@ -99,7 +99,8 @@ class LastVolume(unittest.TestCase):
 class Knob(unittest.TestCase):
     def test_turns_are_differences_and_errors_do_not_kill_it(self):
         fake_chip.get_interrupt.return_value = False
-        fake_chip.read_rotary_encoder.side_effect = [3, OSError("bus"), 1, 1]
+        # The last two: 90 steps down while the listener was busy, over the end of the counter.
+        fake_chip.read_rotary_encoder.side_effect = [3, OSError("bus"), 1, -89, 77]
         turns = []
 
         def on_turn(steps):
@@ -108,14 +109,14 @@ class Knob(unittest.TestCase):
                 raise RuntimeError("a bug in the listener")
 
         with mock.patch("builtins.print"):
-            self.turn_four_times(on_turn)
-        self.assertEqual(turns, [3, -2])
+            self.turn_five_times(on_turn)
+        self.assertEqual(turns, [3, -2, -90, -90])
 
-    def turn_four_times(self, on_turn):
+    def turn_five_times(self, on_turn):
         volume_knob.listen(on_turn)
         self.assertTrue(wait_until(lambda: fake_chip.on_interrupt.called))
         pull = fake_chip.on_interrupt.call_args.args[0]
-        for reads in range(1, 5):
+        for reads in range(1, 6):
             pull(4)
             self.assertTrue(wait_until(lambda: fake_chip.read_rotary_encoder.call_count >= reads))
         time.sleep(0.05)  # the last one is read, let it be reported
@@ -153,7 +154,9 @@ class Display(unittest.TestCase):
 
 class FakeSpeaker:
     ip_address = "192.0.2.1"
+    player_name = "Test"
     group = None
+    boot_seqnum = 1
 
     def __init__(self):
         self.volume, self.mute, self.state, self.art = 20, False, "PLAYING", ""
@@ -196,7 +199,8 @@ class Speaker(unittest.TestCase):
             mock.patch.object(sonos, "SEARCH_EVERY", 0.05),
             mock.patch.object(sonos, "CHECK_EVERY", 0.1),
             mock.patch.object(sonos, "KNOB_IS_RIGHT_FOR", 0.3),
-            mock.patch.object(sonos.soco.discovery, "by_name", self.search),
+            mock.patch.object(sonos, "TRY_AGAIN_AFTER", 0.05),
+            mock.patch.object(sonos.soco, "discover", self.search),
             mock.patch("builtins.print"),
         ]
         for patch in self.patches:
@@ -204,15 +208,18 @@ class Speaker(unittest.TestCase):
         self.speaker = sonos.SonosSpeaker("Test", self.seen.append)
         self.thread = threading.Thread(target=self.speaker.run, daemon=True)
         self.thread.start()
-        self.assertTrue(wait_until(lambda: self.speaker._device is not None))
+        self.assertTrue(wait_until(lambda: self.seen and self.seen[-1].online))
 
-    def search(self, name):
+    def search(self):
         if self.over:
             raise SystemExit  # run() never returns by itself; this ends its thread quietly
-        return self.device
+        unplugged = mock.Mock()
+        type(unplugged).player_name = mock.PropertyMock(side_effect=OSError("no route"))
+        return [unplugged, self.device]
 
     def tearDown(self):
         self.over = self.device.broken = True
+        self.device.report(self.device.renderingControl)  # it may be waiting for the next check
         self.thread.join(3)
         self.assertFalse(self.thread.is_alive())
         for patch in self.patches:
@@ -229,15 +236,34 @@ class Speaker(unittest.TestCase):
         self.device.state = "PAUSED_PLAYBACK"  # nobody reports it
         self.assertTrue(wait_until(lambda: not self.seen[-1].playing))
 
-    def test_old_report_does_not_undo_the_knob(self):
+    def test_old_answer_does_not_undo_the_knob(self):
         self.device.mute = True
         self.speaker.change_volume(5)
         self.assertEqual((self.seen[-1].volume, self.seen[-1].muted), (25, False))
-        self.device.volume = 21  # an answer that was on its way
+        self.device.volume = 24  # the speaker did not get to the last step yet
         self.device.report(self.device.renderingControl)
         time.sleep(0.15)
         self.assertEqual(self.seen[-1].volume, 25)
-        self.assertTrue(wait_until(lambda: self.seen[-1].volume == 21), "later the speaker is right")
+
+    def test_phone_right_after_the_knob(self):
+        with mock.patch.object(sonos, "CHECK_EVERY", 60):
+            self.device.report(self.device.renderingControl)  # from here on it waits a minute
+            time.sleep(0.05)
+            self.speaker.change_volume(5)
+            self.device.volume = 21
+            self.device.report(self.device.renderingControl)
+            self.assertTrue(wait_until(lambda: self.seen[-1].volume == 21, seconds=1))
+
+    def test_cover_stays_between_two_tracks(self):
+        cover = Image.new("RGB", (240, 240))
+        with mock.patch.object(sonos.covers, "load", lambda url: cover if url else None):
+            self.device.art = "http://192.0.2.1/a.jpg"
+            self.assertTrue(wait_until(lambda: self.seen[-1].cover is cover))
+            self.device.art, self.device.state = "", "TRANSITIONING"
+            time.sleep(0.25)
+            self.assertIs(self.seen[-1].cover, cover)
+            self.device.state = "STOPPED"
+            self.assertTrue(wait_until(lambda: self.seen[-1].cover is None))
 
     def test_lost_and_found(self):
         self.device.broken = True
@@ -248,10 +274,19 @@ class Speaker(unittest.TestCase):
         self.device.broken = False
         self.assertTrue(wait_until(lambda: self.seen[-1].online))
 
-    def test_dropped_subscription_starts_again(self):
-        self.device.subscriptions[0].is_subscribed = False
-        self.assertTrue(wait_until(lambda: len(self.device.subscriptions) == 4))
-        self.assertTrue(wait_until(lambda: self.seen[-1].online))
+    def test_speaker_that_forgot_us(self):
+        """Its subscription ended, or it had no power for a moment. The screen must not go dark."""
+        def subscription_ends():
+            self.device.subscriptions[0].is_subscribed = False
+
+        def power_is_back():
+            self.device.boot_seqnum += 1
+
+        with mock.patch.object(sonos.time, "sleep", lambda seconds: None):
+            for number, accident in enumerate((subscription_ends, power_is_back), start=2):
+                accident()
+                self.assertTrue(wait_until(lambda: len(self.device.subscriptions) == 2 * number))
+        self.assertTrue(all(playback.online for playback in self.seen))
 
 
 if __name__ == "__main__":

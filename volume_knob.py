@@ -22,7 +22,7 @@ _chip = ioexpander.IOE(i2c_addr=I2C_ADDRESS, interrupt_pin=INTERRUPT_PIN)
 _chip.enable_interrupt_out(pin_swap=True)
 _chip.setup_rotary_encoder(ENCODER, ENCODER_A, ENCODER_B, pin_c=ENCODER_C)
 _chip.set_pwm_period(PERIOD)
-_chip.set_pwm_control(divider=2)  # blink as fast as the chip can, the eye sees no flicker
+_chip.set_pwm_control(divider=2)  # blink fast enough, the eye sees no flicker
 for _pin in (PIN_RED, PIN_GREEN, PIN_BLUE):
     _chip.set_mode(_pin, ioexpander.PWM, invert=True)
 
@@ -61,7 +61,10 @@ def _watch(on_turn):
                 # In this order: a step made after the first line pulls the wire again.
                 _chip.clear_interrupt()
                 count = _chip.read_rotary_encoder(ENCODER)
-            steps, last = count - last, count
+            # The counter of the chip has 8 bits: after 127 comes -128. While on_turn() waits for a
+            # slow speaker many steps can pass, and a plain difference would take 90 steps down for
+            # 166 up. This one is always the shorter way round, -128 to 127.
+            steps, last = (count - last + 128) % 256 - 128, count
             if steps:
                 on_turn(steps)
         except Exception as error:

@@ -10,8 +10,8 @@ import urllib.request
 from PIL import Image, ImageOps
 
 SIZE = (240, 240)
-TIMEOUT = 10  # seconds
-KEEP = 20     # covers, about 170 KB each
+TIMEOUT = 5  # seconds
+KEEP = 20    # covers, about 235 KB each
 
 
 def load(url):
