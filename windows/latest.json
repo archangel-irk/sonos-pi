@@ -1,10 +1,14 @@
 {
-  "version": "0.1.3",
-  "pub_date": "2026-12-25T21:12:22Z",
+  "version": "0.2.0",
+  "pub_date": "2026-12-25T23:32:33Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://github.com/archangel-irk/sonos-pi/releases/download/windows-v0.1.3/Sonosc_0.1.3_x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNvbm9zYyAwLjEuMwpSVVRXZFB3a1FjWkdqaEU5UGJvbnNjaHVvZHBUalpXMEpLaCsrNkhPRVFBendCRm5SSjZsSHRLbll6M1F6MDQrR0pJZHNLYy9wMnAxYVA4dUxQN2x1bmlpTkxKREFCQURYZ1E9CnRydXN0ZWQgY29tbWVudDogdGltZXN0YW1wOjE3OTgyMzMxNDIJZmlsZTpTb25vc2NfMC4xLjNfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuMS4zClFjSW9YL0VydWlmSzIrYjN2dHlzYjB1ZSs4ODkwdjhTaDErSk9QK2I1c0tXSkQxb1FqT01ETi9mUXR6cW12RWhNSW9NR1ZvWEJoOGZ6dm9wRVk2ckNRPT0K"
+      "url": "https://raw.githubusercontent.com/archangel-irk/sonos-pi/downloads/Sonosc_0.2.0_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNvbm9zYyAwLjIuMApSVVRXZFB3a1FjWkdqaFROT3dQTFg5RklXalZSWWlKekRTM3dTTjFxWUhwOThpWXN2ZU8vNWpjMzUzNjFwbHErdDNJRFhuSHVCY25EVVRQZ1Nsa0ZsaUwrRkRESWZmeVppd3M9CnRydXN0ZWQgY29tbWVudDogdGltZXN0YW1wOjE3OTgyNDE1NTEJdmVyc2lvbjowLjIuMApDUzlrY3k2bWdMOGhiMld2NnBpaFA1KzkvUDlBUnBkS0NHQ0FtQ3pIZHF1Sy9wNW5oUFVwL1JmUGpJZE1CNWEyRS9PNWRGS0hIVldPREVhVlhNWDJCZz09Cg=="
     }
+  },
+  "announcement": {
+    "text": "{\"version\": \"0.2.0\", \"url\": \"https://raw.githubusercontent.com/archangel-irk/sonos-pi/downloads/Sonosc_0.2.0_x64-setup.exe\", \"notes\": \"- A window, with a click on the icon next to the clock: the controller's screen live, the volume as a ring around it, and the buttons of Spotify\\n- Choose what the controller shows: Spotify, Sonos or what was started last, and which of the Sonos speakers\\n- Choose a screen saver for the controller and set it up; a click shows it there at once\\n- Updates have a page of their own, and none is installed any more without your click\\n- The controller follows smoothly when the volume is changed in Spotify or in the mixer of Windows\"}\n",
+    "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNvbm9zYyAwLjIuMApSVVRXZFB3a1FjWkdqdjFQSEZmcTFzdEt4eGRtMmptL1FHdUt2RU5kR3Rhc21FYkE4b0F0TGZlcUQwc3I4VStTQ2dVMkkyazI3U2FSOEJQblZDVzY2c0pkOFNLUFZRVlpHUWM9CnRydXN0ZWQgY29tbWVudDogdGltZXN0YW1wOjE3OTgyNDE1NTEJdmVyc2lvbjowLjIuMApZY3J1Q29lZmgrWkRDKzlpVzVpdHVweEZIN3dHby9OZ3ZFVFgyd0Jnck5jSHkzaDNzOG53Sm92c1dJNng4YlBtT1VFY1R2Vys0VGxyUzRhRWJlUnBBZz09Cg=="
   }
 }
