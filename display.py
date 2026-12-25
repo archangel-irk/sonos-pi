@@ -16,7 +16,7 @@ import savers
 from savers import pixels
 from schedule import COVER, DARK, NEVER, SAVER, Schedule
 from settings import Settings
-from volume_ring import VolumeRing
+from volume_ring import NO_COVER, VolumeRing
 
 
 @dataclass(frozen=True)
@@ -94,6 +94,8 @@ def _news():
 def _loop():
     global _is_new
     drawn = None        # the picture on the panel, None: something else
+    cover = None        # the cover in that picture
+    bare = None         # the same cover without the ring, ready for the panel
     film = None         # the saver that is running
     told = DARK         # the last word to _on_change
     look_again = NEVER  # the moment when something is due, even without news
@@ -125,7 +127,10 @@ def _loop():
                 image, lasts = _ring.draw(frame.cover, frame.volume, frame.muted, frame.source, now)
                 look_again = min(look_again, now + lasts)
                 if image is not drawn:
-                    panel.show(pixels.pack(image))
+                    if bare is None or cover is not frame.cover:
+                        cover, bare = frame.cover, pixels.pack(frame.cover or NO_COVER)
+                    # The window on the PC draws a ring of its own around this picture. Two would be odd.
+                    panel.show(pixels.pack(image), seen=bare)
                     drawn = image
             panel.light(brightness[what])
         except Exception as error:

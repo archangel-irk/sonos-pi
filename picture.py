@@ -23,25 +23,25 @@ def question(name):
 
 @functools.cache  # drawn once for each source
 def icon(source):
-    radius = 17
+    radius = 26
     size = 2 * radius * SMOOTH
     sprite = Image.new("RGBA", (size, size))
     canvas = ImageDraw.Draw(sprite)
     canvas.ellipse((0, 0, size - 1, size - 1), fill=(0, 0, 0, 150))
-    {"pc": _monitor, "sonos": _speaker}[source](canvas, size / 2, 9 * SMOOTH)
+    {"pc": _monitor, "sonos": _speaker}[source](canvas, size / 2, 14 * SMOOTH)
     return sprite.resize((2 * radius, 2 * radius), Image.LANCZOS)
 
 
 def _monitor(canvas, c, s):
     """c: the centre of the icon, s: half of its width."""
-    line = 2 * SMOOTH
+    line = 3 * SMOOTH
     canvas.rounded_rectangle((c - s, c - s * .75, c + s, c + s * .45), radius=s * .15, outline=WHITE, width=line)
     canvas.line((c, c + s * .45, c, c + s * .85), fill=WHITE, width=line)
     canvas.line((c - s * .5, c + s * .85, c + s * .5, c + s * .85), fill=WHITE, width=line)
 
 
 def _speaker(canvas, c, s):
-    line = 2 * SMOOTH
+    line = 3 * SMOOTH
     canvas.rounded_rectangle((c - s * .62, c - s, c + s * .62, c + s), radius=s * .18, outline=WHITE, width=line)
     canvas.ellipse((c - s * .17, c - s * .68, c + s * .17, c - s * .34), fill=WHITE)
     canvas.ellipse((c - s * .36, c - s * .08, c + s * .36, c + s * .64), outline=WHITE, width=line)

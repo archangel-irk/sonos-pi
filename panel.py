@@ -42,9 +42,12 @@ _brightness = 100               # percent. The library turns the panel on
 _closed = False
 
 
-def show(picture):
-    """picture: 240x240 colours, see savers/pixels.py. Waits only if the panel is a picture behind."""
-    _jobs.put(picture.copy())  # whoever drew it may already draw the next one into the same memory
+def show(picture, seen=None):
+    """picture: 240x240 colours, see savers/pixels.py. seen: what seen() returns in place of it.
+
+    Waits only if the panel is a picture behind."""
+    # A copy: whoever drew it may already draw the next one into the same memory.
+    _jobs.put((picture.copy(), seen))
 
 
 def light(brightness):
@@ -53,7 +56,7 @@ def light(brightness):
 
 
 def seen():
-    """The picture on the panel, None: it is dark. Each new picture is a new array."""
+    """The picture on the panel for the window on the PC, None: it is dark. Each new one is a new array."""
     return _seen
 
 
@@ -67,17 +70,20 @@ def close():
 
 def _loop():
     global _seen
+    looks = None  # the last picture as the window should see it
     while True:
         job = _jobs.get()
         try:
             with _lock:
                 if _closed:
                     pass
-                elif isinstance(job, numpy.ndarray):
-                    _send(job)
+                elif isinstance(job, tuple):
+                    picture, instead = job
+                    _send(picture)
+                    looks = _shown if instead is None else instead
                 else:
                     _set_light(job)
-                _seen = _shown if _brightness else None
+                _seen = looks if _brightness else None
         except Exception as error:
             # A dead thread would leave the screen frozen until somebody notices.
             print("Panel failed: {!r}".format(error))

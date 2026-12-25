@@ -256,6 +256,10 @@ class Display(unittest.TestCase):
             self.assertTrue(wait_until(lambda: len(sent) == 3))
             time.sleep(0.05)
             self.assertEqual(len(sent), 3, "the same picture is not sent again")
+            with mock.patch.object(panel, "_write") as write:
+                display.show(red, 30, False, "sonos", is_playing=True)
+                self.assertTrue(wait_until(lambda: write.call_count > 3), "the ring moves on the panel")
+            self.assertEqual(len(sent), 3, "but the window does not see it, it has its own")
         with Image.open(io.BytesIO(sent[2])) as image:
             red, green, blue = image.getpixel((120, 120))
             self.assertTrue(red > 240 and green < 15 and blue < 15)
@@ -284,7 +288,7 @@ class Display(unittest.TestCase):
     def test_the_ring_moves_and_then_the_screen_rests(self):
         shown = []
         with mock.patch.object(volume_ring, "STAYS_FOR", 0.1), mock.patch.object(volume_ring, "GOES_IN", 0.1), \
-                mock.patch.object(panel, "show", shown.append):
+                mock.patch.object(panel, "show", lambda picture, seen: shown.append(picture)):
             display.show(None, 11, False, "sonos", is_playing=True)
             display.wake()
             self.assertTrue(wait_until(lambda: len(shown) > 3 and not shown[-1].any()))

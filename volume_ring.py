@@ -27,9 +27,9 @@ EVERY = 1 / 30       # seconds between two frames while something moves
 OPEN = 40            # degrees from the bottom to volume 0, and to volume 100 on the other side
 DEGREES = (360 - 2 * OPEN) / 100   # for one step of the volume
 
-ICON_AT = 214        # the height of its middle
+ICON_AT = 203        # the height of its middle
 UNLIT = 0.36         # how bright a tick is that the volume does not reach
-DARK = Image.new("RGB", (picture.SIZE, picture.SIZE))
+NO_COVER = Image.new("RGB", (picture.SIZE, picture.SIZE))
 FONT = ImageFont.load_default(size=92)
 
 
@@ -48,7 +48,7 @@ class VolumeRing:
 
     def draw(self, cover, volume, muted, source, now):
         """Return the picture, and in how many seconds the next one is due."""
-        cover = cover or DARK
+        cover = cover or NO_COVER
         passed, self._drawn_at = min(now - self._drawn_at, 0.1), now
         if now < self._until:
             self._strength = min(1, self._strength + passed / COMES_IN)
@@ -80,7 +80,7 @@ class _Face:
 
     def __init__(self, cover, muted):
         self.cover, self.muted = cover, muted
-        self._pixels = numpy.asarray(Image.composite(DARK, cover, SHADE))
+        self._pixels = numpy.asarray(Image.composite(NO_COVER, cover, SHADE))
         ring = self._pixels[ROWS, COLUMNS]
         tint = GREY if muted else TINTS[TICK]
         self._unlit = _mix(ring, UNLIT * tint, TICK_COVERS)
@@ -156,7 +156,7 @@ if __name__ == "__main__":
     import sys
 
     with Image.open(sys.argv[1]) as opened:
-        cover = opened.convert("RGB").resize(DARK.size)
+        cover = opened.convert("RGB").resize(NO_COVER.size)
     ring = VolumeRing()
     ring.appear(0)
     for moment in (0, 1):  # it needs a moment to appear

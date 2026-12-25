@@ -1,7 +1,7 @@
 """Shows the window on the PC what is on the round screen, as long as somebody looks at that window.
 
 Nothing here knows what the picture means. Whatever is drawn, a cover, a saver or the question to a
-new PC, the window shows the same.
+new PC, the window shows the same. Only the ring of the volume is missing: the window has its own.
 """
 import io
 import threading
