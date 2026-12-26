@@ -45,6 +45,14 @@ impl SpotifyVolume {
         self.with_sessions(|this| this.set_once(volume))
     }
 
+    /// The process that makes the sound, for `sound.rs`. `None`: Spotify has no session.
+    pub fn process(&mut self) -> Result<Option<u32>> {
+        // SAFETY: a plain call without pointers of ours.
+        self.with_sessions(|this| {
+            this.main_session().map(|session| unsafe { session.control.GetProcessId() }).transpose()
+        })
+    }
+
     /// A session disappears when Spotify is closed or a device is unplugged. The first call after
     /// that fails, so search again and repeat it once.
     fn with_sessions<T>(&mut self, action: impl Fn(&Self) -> Result<T>) -> Result<T> {

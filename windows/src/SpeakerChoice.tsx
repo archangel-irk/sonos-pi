@@ -1,10 +1,12 @@
 import { controller, type Screen } from "./controller";
 import { useAhead } from "./useAhead";
 
-/** Which of the Sonos speakers. With a single one there is nothing to choose, then it is not there. */
+/** Which of the Sonos speakers. */
 export function SpeakerChoice({ screen: { speakers, pinned } }: { screen: Screen }) {
   const [chosen, choose] = useAhead(pinned);
-  if (speakers.length < 2 && chosen === null) return null;
+  if (speakers.length === 0 && chosen === null) {
+    return <div className="row"><span>Sonos speaker</span><span className="caption">none is switched on</span></div>;
+  }
 
   // An <option> knows only text, so "" stands for null. No speaker has an empty name.
   const names = chosen === null || speakers.includes(chosen) ? speakers : [chosen, ...speakers];

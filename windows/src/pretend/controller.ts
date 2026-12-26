@@ -6,7 +6,7 @@
 // of those in STATES below. All buttons work: this file answers like the real ones, a moment later. The
 // round screen is drawn by the controller's own code, see python.ts.
 
-import type { OtherSide, Page, SaverChanges, Source, Update, View } from "../controller";
+import type { Films, OtherSide, Page, SaverChanges, Source, Update, View } from "../controller";
 import { addressOf, coverOf } from "./pictures";
 import { startPython } from "./python";
 
@@ -19,6 +19,9 @@ const LONG = {
   title: "Symphony No. 9 in D Minor, Op. 125: IV. Presto, Allegro assai (Remastered)",
   artist: "Some Very Large Philharmonic Orchestra, Its Choir and Four Soloists",
 };
+
+// The controller's own films, as { "../../../savers/films/matrix.webp": address }.
+const FILMS = import.meta.glob<string>("../../../savers/films/*.webp", { eager: true, query: "?inline", import: "default" });
 
 const ANSWER_AFTER = 120; // milliseconds, about what the network needs
 const TRY_OUT_FOR = 12; // seconds. The real one shows it for a minute, too long to wait for
@@ -70,6 +73,8 @@ const STATES: Record<string, () => Partial<View>> = {
   refused: () => notConnected({ state: "refused" }),
   lost: () => notConnected({ state: "lost", why: "sonosc.local did not answer within 5 seconds" }),
   speakers: () => screen({ source: "sonos", speaker: "Move", speakers: ["Bath", "Kitchen", "Living room 🛋️ and the hall", "Move"] }),
+  nospeaker: () => screen({ online: ["pc"], speaker: "Sonos", speakers: [] }),
+  onespeaker: () => screen({ speaker: "Move", speakers: ["Move"] }),
   pinned: () => screen({ speaker: "Living room 🛋️ and the hall", pinned: "Living room 🛋️ and the hall" }),
   updates: () => updates({ state: "idle" }),
   checking: () => updates({ state: "checking" }),
@@ -114,8 +119,9 @@ function change(next: Partial<View>) {
 let python: ReturnType<typeof startPython>;
 
 export const pretend: OtherSide = {
-  async start(toView, toMirror) {
+  async start(toView, toMirror, tellFilms) {
     [tellView, tellMirror] = [toView, toMirror];
+    tellFilms(films());
     change(notConnected({ state: "looking" })); // until Python is loaded there is no controller
     python = startPython({
       onSettings(savers) {
@@ -140,6 +146,11 @@ export const pretend: OtherSide = {
     setTimeout(() => COMMANDS[command]?.(args as never), ANSWER_AFTER);
   },
 };
+
+function films(): Films {
+  return Object.fromEntries(Object.entries(FILMS).map(([path, address]) =>
+    [path.replace(/.*\/|\.webp$/g, ""), address.split(",")[1]!]));
+}
 
 function openState() {
   clearTimeout(end);

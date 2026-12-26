@@ -58,7 +58,7 @@ echo "build/$FILE, $(stat -c %s "build/$FILE") bytes, SHA-256 $SHA256"
 # one replaces it, so the repository does not grow by a few megabytes with every version.
 blob="$(git hash-object -w "build/$FILE")"
 tree="$(printf '100644 blob %s\t%s\n' "$blob" "$FILE" | git mktree)"
-installer="$(git commit-tree "$tree" -m "Sonosc for Windows $VERSION, to be tried")"
+installer="$(git commit-tree "$tree" -m "Sonos Controller for Windows $VERSION, to be tried")"
 
 # This file starts the trial, see .github/workflows/try-installer.yml. The address contains the id of
 # the commit and not the name of the branch, so it can only ever mean this one file.

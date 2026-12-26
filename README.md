@@ -67,10 +67,14 @@ The program on the PC is in [windows/](windows/README.md), written in Rust.
 
 ## Working on it
 
+- **The controller describes, the window draws.** Which savers there are, what can be adjusted about them and
+  how they look comes from here (`settings.py`, `savers/`), so all of that can change without a new version
+  of the program for the PC. Do the same with anything new, wherever it makes sense.
 - Tests, on any computer, no Raspberry Pi and no speaker needed:
   `pip install -r requirements-dev.txt`, then `python3 -m unittest discover tests`
 - One frame as a picture: `python3 volume_ring.py cover.jpg 35 frame.png`
-- A saver as a sheet of pictures or a film: `python3 -m savers.preview matrix sheet.png`
+- A saver as a sheet of pictures or a film: `python3 -m savers.preview matrix sheet.png`. The films in
+  `savers/films/` are what the window on the PC shows of each saver.
 - `hardware_test.py`, on the Pi with `sonosd` stopped: the real screen and knob without a speaker.
 - `./deploy.sh` sends the last commit to the Pi, installs `requirements.txt` and restarts `sonosd`.
 

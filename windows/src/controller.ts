@@ -107,14 +107,22 @@ export interface SaverChanges {
   options?: Record<string, Record<string, Option["value"]>>;
 }
 
+/** By the id of the saver: its small film, a WebP in base64. */
+export type Films = Record<string, string>;
+
 /** Whoever answers the window: Rust, or the pretend controller in an ordinary browser. */
 export interface OtherSide {
-  start(tellView: (view: View) => void, tellMirror: (picture: string | null) => void): Promise<void>;
+  start(
+    tellView: (view: View) => void,
+    tellMirror: (picture: string | null) => void,
+    tellFilms: (films: Films) => void,
+  ): Promise<void>;
   call(command: string, args?: Record<string, unknown>): Promise<unknown>;
 }
 
 const view = createStore<View | null>(null);
 const mirror = createStore<string | null>(null);
+const films = createStore<Films>({});
 
 /** null: the first View is not here yet. */
 export const useView = view.use;
@@ -122,9 +130,15 @@ export const useView = view.use;
 /** What is on the round screen at this moment, as the address of a picture. null: it is dark. */
 export const useMirror = mirror.use;
 
+export const useFilms = films.use;
+
 const rust: OtherSide = {
-  async start(tellView, tellMirror) {
-    await Promise.all([follow("view", "get_view", tellView), follow("mirror", "get_mirror", tellMirror)]);
+  async start(tellView, tellMirror, tellFilms) {
+    await Promise.all([
+      follow("view", "get_view", tellView),
+      follow("mirror", "get_mirror", tellMirror),
+      follow("films", "get_films", tellFilms),
+    ]);
   },
   call: invoke,
 };
@@ -148,7 +162,7 @@ const otherSide: Promise<OtherSide> = isTauri() || import.meta.env.MODE === "pro
   : import("./pretend/controller").then((file) => file.pretend);
 
 export async function start() {
-  await (await otherSide).start(view.set, mirror.set);
+  await (await otherSide).start(view.set, mirror.set, films.set);
 }
 
 function send(command: string, args?: Record<string, unknown>) {

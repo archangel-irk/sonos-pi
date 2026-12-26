@@ -1,10 +1,14 @@
-# Sonosc for Windows
+# Sonos Controller for Windows
 
 A small program that sits next to the clock. It tells the controller what Spotify plays on this PC
 (the cover, the volume, playing or paused) and changes the volume of Spotify when the knob is
-turned. Its window shows the controller's screen live, controls Spotify, and sets up the screen
-savers. Written with [Tauri](https://tauri.app): Rust talks to Windows and to the controller, React
-draws the window.
+turned. While a screen saver moves with the music, it also sends the sound of Spotify, and nothing
+else that this PC plays or hears. Its window shows the controller's screen live, controls Spotify,
+and sets up the screen savers. Written with [Tauri](https://tauri.app): Rust talks to Windows and to
+the controller, React draws the window.
+
+Its first name was Sonosc. The files, the folder and the registry keep it, so that an update never
+puts a second program beside the first, see `src-tauri/installer.nsh`.
 
 ## Install
 
@@ -52,7 +56,10 @@ Start with `main.rs`, then follow a message from Spotify to the controller: `med
 | `media.rs` | track, cover and buttons, from the media controls of Windows | `Option`, `Result` and `?`, closures |
 | `cover.rs` | waits for the cover of a new track | time: `Instant`, `Duration` |
 | `volume.rs` | the volume of Spotify in the mixer of Windows | COM and `unsafe`, a trait (`Default`) |
+| `sound.rs` | sends the sound of Spotify while the controller listens | an object that Windows calls back, memory that belongs to somebody else |
 | `link.rs` | the connection with the controller | errors as values, scoped threads that borrow |
+| `hotkey.rs` | two taps on the right Ctrl key | telling a tap from a shortcut, without seeing what is typed |
+| `films.rs` | the small films of the savers, on their way to the window | `Arc` and `Mutex` |
 | `window.rs` | opens the window, closes it, puts it into its corner | one thread instead of a lock; events in the order in which they came |
 | `tray.rs` | the icon and the menu | a pure function from data to looks, as in React |
 | `autostart.rs` | "Start with Windows" | an iterator as a parameter |
@@ -88,7 +95,7 @@ of all states are in `src/pretend/controller.ts`.
 | `SourceChoice.tsx`, `SpeakerChoice.tsx` | whose music the controller shows, and which Sonos speaker | |
 | `Segmented.tsx` | one of a few, side by side | a generic component, real radio buttons |
 | `SaverChoice.tsx` | the savers, trying them out | |
-| `SaverPreview.tsx` | the small film of a saver | `import.meta.glob` |
+| `SaverPreview.tsx` | the small film of a saver | a picture as an address (`data:`) |
 | `SaverOption.tsx` | a control for each kind of option | the interface comes from data, `Extract` |
 | `SaverTimes.tsx` | after how much silence | a `<select>` drawn by CSS (`row.css`) |
 | `Footer.tsx`, `VersionLine.tsx` | connection, start with Windows, version | |
@@ -99,7 +106,6 @@ of all states are in `src/pretend/controller.ts`.
 | `icons.tsx` | the icons | SVG by hand |
 | `hideTheBrowser.ts` | no browser menu, no browser keys | |
 | `pretend/` | answers instead of Rust in an ordinary browser | `import()` on demand, Python in a browser |
-| `previews/` | the films of the savers, `<id>.webp` | |
 
 `CHANGELOG.md` is a part of the program, too: the page of the updates shows it. Every version needs a
 few lines there about what can be seen or done now.
@@ -143,14 +149,17 @@ that we do not have, that is an alarm.
    of that screen lies in `build/window.png`: look at it.
 4. `./release.sh` checks everything and shows what has changed since the last version: the commits,
    the libraries, the text for the window. Read it, because a signature cannot be taken back.
-5. `./release.sh 0.2.0` signs the same file and offers it. The program finds it within six hours, or
-   at once when it is asked, and installs it after a click.
+5. `./release.sh 0.2.0` signs the same file and offers it, and the controller tells the program to look
+   at once. Without the controller it finds the new version within six hours. It installs it after a
+   click.
 
 | File | Job |
 |---|---|
 | `setup.sh` | makes one folder with Node.js, Rust and all their libraries; delete it and nothing is left |
 | `.nvmrc`, `rust-toolchain.toml` | the versions of Node.js and Rust, for `setup.sh` and for any other computer |
 | `.npmrc`, `src-tauri/.cargo/config.toml` | the rules for choosing libraries |
+| `src-tauri/icons/` | the drawings (SVG), and what Windows wants of them; the small one is a drawing of its own |
+| `src-tauri/installer.nsh` | what the installer does besides the usual: the name that people see |
 | `container.sh` | where `check.sh` and `build.sh` work: a Linux container at home, and in it the cell for the code of others |
 | `trial.sh` | waits for the trial on Windows and fetches the photograph |
 | `candidate.json` | the installer that is being tried: address and SHA-256 |

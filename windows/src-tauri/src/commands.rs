@@ -12,6 +12,7 @@ use serde_json::{Map, Value};
 use tauri::{AppHandle, State};
 
 use crate::autostart;
+use crate::films::{Cinema, Films};
 use crate::link::ConnectNow;
 use crate::messages::{Source, ToController};
 use crate::mirror::Mirror;
@@ -33,6 +34,11 @@ pub fn get_view(ui: State<Ui>) -> View {
 #[tauri::command]
 pub fn get_mirror(mirror: State<Mirror>) -> Option<String> {
     mirror.picture()
+}
+
+#[tauri::command]
+pub fn get_films(cinema: State<Cinema>) -> Films {
+    cinema.films()
 }
 
 #[tauri::command]

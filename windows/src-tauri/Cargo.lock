@@ -3164,7 +3164,7 @@ dependencies = [
 
 [[package]]
 name = "sonosc"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.23.1",
  "minisign-verify",
@@ -3176,6 +3176,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "windows",
+ "windows-core",
 ]
 
 [[package]]

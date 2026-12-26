@@ -1,8 +1,18 @@
-# What is new in Sonosc for Windows
+# What is new in Sonos Controller for Windows
 
 The program shows this file on its page "Updates", and the lines of a new version travel with the
 update. So it is written for the person who uses it: what can be seen or done now. One line for each
 thing, however long it is, and the newest version first.
+
+## 0.2.1
+
+- The controller moves with the music: the oscilloscope has a wave "Music", and it is the real sound of Spotify
+- A new screen saver, "Spectrum": bars that jump to the music, as on an old amplifier
+- New looks for the nixie clock, with the hours or the minutes in front
+- Two short taps on the right Ctrl key open this window, two more close it
+- The program is called Sonos Controller now and has a new icon. It is still the same one, and all your settings stay
+- The line for the Sonos speaker is always there, also when none or only one is switched on
+- A new version is noticed at once, not only after hours
 
 ## 0.2.0
 

@@ -58,7 +58,7 @@ class Nixie:
     TITLE = "Nixie clock"
     OPTIONS = (
         One("tubes", "Tubes", {name: arrangement.title for name, arrangement in ARRANGEMENTS.items()}),
-        One("look", "Look", {"dark": "Dark", "clear": "Clear glass", "mesh": "Behind a mesh"}),
+        One("look", "Look", {"dark": "Dark", "clear": "Clear glass", "mesh": "Mesh"}),
         One("change", "New digit", {"soft": "Soft", "roll": "Through all digits"}),
     )
     FPS = 30

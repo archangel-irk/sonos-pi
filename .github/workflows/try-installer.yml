@@ -36,6 +36,9 @@ jobs:
           $setup = Start-Process "$PWD/setup.exe" -ArgumentList /P -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "The installer ended with code $($setup.ExitCode)" }
           Get-ChildItem "$env:LOCALAPPDATA/Sonosc"
+          # The installer gives the shortcuts another name, see installer.nsh.
+          $shortcut = Join-Path ([Environment]::GetFolderPath("Programs")) "Sonos Controller.lnk"
+          if (-not (Test-Path $shortcut)) { throw "It is not in the start menu as Sonos Controller" }
 
       - name: Start the program and take a photograph of the screen
         run: |
@@ -51,7 +54,7 @@ jobs:
           $isOpen = $false
           for ($second = 0; $second -lt 30 -and -not $isOpen -and -not $program.HasExited; $second++) {
             Start-Sleep 1
-            $isOpen = [Sonosc.User32]::IsWindowVisible([Sonosc.User32]::FindWindow([IntPtr]::Zero, "Sonosc"))
+            $isOpen = [Sonosc.User32]::IsWindowVisible([Sonosc.User32]::FindWindow([IntPtr]::Zero, "Sonos Controller"))
           }
           Start-Sleep 15  # the page needs a moment, and a crash may come later too
 

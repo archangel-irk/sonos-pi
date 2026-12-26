@@ -3,8 +3,12 @@
 //! `serde` writes the code that turns these types into JSON and back: `ToController::Ping` becomes
 //! `{"type": "ping"}`, and a field becomes a field.
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+
+use crate::films::Films;
 
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -37,6 +41,13 @@ pub enum ToController {
     Watch {
         on: bool,
     },
+    /// What Spotify plays at this moment: 1024 samples in base64, see `sound.rs`.
+    Sound {
+        samples: String,
+        /// Not sent. It goes away together with the message, and `sound.rs` notices.
+        #[serde(skip)]
+        ticket: Arc<()>,
+    },
     /// A line for the journal of the controller: all logs are in one place.
     Log {
         text: String,
@@ -61,6 +72,15 @@ pub enum FromController {
     Mirror {
         image: Option<String>,
     },
+    Films {
+        films: Films,
+    },
+    /// Whether to send the sound of Spotify, until the connection ends.
+    Listen {
+        on: bool,
+    },
+    /// There is a new version of this program.
+    LookForUpdate,
     Pong,
     /// A controller that is newer than this program may know more messages.
     #[serde(other)]

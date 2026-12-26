@@ -2,8 +2,10 @@
 //!
 //! ```text
 //!     Spotify  ->  spotify.rs  ->  link.rs  ->  the controller
+//!     its sound -> sound.rs    ->  link.rs  ->  the controller
 //!     the knob ->  link.rs     ->  spotify.rs  ->  Spotify
 //!     a click  ->  tray.rs, commands.rs  ->  one of them
+//!     the right Ctrl key, twice  ->  hotkey.rs  ->  window.rs
 //!     anything new  ->  view.rs  ->  the window and the menu
 //! ```
 //!
@@ -17,11 +19,14 @@ mod announcement;
 mod autostart;
 mod commands;
 mod cover;
+mod films;
+mod hotkey;
 mod link;
 mod media;
 mod messages;
 mod mirror;
 mod settings;
+mod sound;
 mod spotify;
 mod tray;
 mod update;
@@ -34,6 +39,10 @@ use std::sync::mpsc;
 use tauri::{App, Manager, RunEvent};
 
 use crate::update::Start;
+
+/// What people read. The files, the folder and the identifier keep the first name of the program, see
+/// `installer.nsh`.
+const NAME: &str = "Sonos Controller";
 
 /// Messages that may wait for the controller. When it is away the rest is thrown away: after a new
 /// connection everything is sent again.
@@ -54,6 +63,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::get_view,
             commands::get_mirror,
+            commands::get_films,
             commands::open_page,
             commands::show,
             commands::pin_speaker,
@@ -90,8 +100,10 @@ fn set_up(app: &App) -> tauri::Result<()> {
     let (to_controller, outbox) = mpsc::sync_channel(OUTBOX_SIZE);
     let (to_spotify, commands) = mpsc::channel();
     let (connect_now, asked_to_connect) = mpsc::channel();
+    let (listen, asked_for_sound) = mpsc::channel();
     let (ui, to_draw) = view::Ui::new(app.package_info().version.to_string(), autostart::is_on(handle));
     let mirror = mirror::Mirror::new(handle.clone(), to_controller.clone());
+    let cinema = films::Cinema::new(handle.clone());
     let window = window::Handle::new(handle.clone(), ui.clone(), mirror.clone());
 
     // For the clicks in the menu and in the window, see commands.rs.
@@ -100,14 +112,24 @@ fn set_up(app: &App) -> tauri::Result<()> {
     app.manage(link::ConnectNow(connect_now));
     app.manage(ui.clone());
     app.manage(mirror.clone());
+    app.manage(cinema.clone());
     app.manage(window.clone());
     app.manage(update::start(handle.clone(), ui.clone(), &start));
 
     view::draw(handle.clone(), to_draw, tray::Tray::new(app)?);
     spotify::start(ui.clone(), commands, to_controller.clone());
-    let parts =
-        link::Parts { app: handle.clone(), ui, mirror, spotify: to_spotify, controller: to_controller };
+    sound::start(asked_for_sound, to_controller.clone());
+    let parts = link::Parts {
+        app: handle.clone(),
+        ui,
+        mirror,
+        cinema,
+        spotify: to_spotify,
+        listen,
+        controller: to_controller,
+    };
     link::start(parts, outbox, asked_to_connect);
+    hotkey::start(window.clone());
 
     let is_quiet = autostart::is_quiet(std::env::args());
     match start {

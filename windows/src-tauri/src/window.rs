@@ -17,6 +17,7 @@ use tauri::{
     WebviewWindowBuilder, WindowEvent,
 };
 
+use crate::NAME;
 use crate::messages::ToController;
 use crate::mirror::Mirror;
 use crate::view::{Page, Ui};
@@ -46,6 +47,8 @@ enum Event {
     OpenUpdates,
     /// A click on the icon next to the clock.
     Click(Instant),
+    /// See `hotkey.rs`.
+    Hotkey(Instant),
     Focus(Instant, bool),
     Closed,
 }
@@ -76,6 +79,10 @@ impl Handle {
     pub fn click(&self) {
         let _ = self.0.send(Event::Click(Instant::now()));
     }
+
+    pub fn hotkey(&self) {
+        let _ = self.0.send(Event::Hotkey(Instant::now()));
+    }
 }
 
 pub fn is_open(app: &AppHandle) -> bool {
@@ -102,6 +109,7 @@ impl Keeper {
                     self.open();
                 }
                 Event::Click(now) => self.click(now),
+                Event::Hotkey(now) => self.open_or_close(now, Duration::ZERO),
                 Event::Focus(_, true) => self.lost_focus_at = None,
                 Event::Focus(now, false) => self.lost_focus_at = Some(now),
                 Event::Closed => {
@@ -121,17 +129,22 @@ impl Keeper {
         if before.is_some_and(|before| now - before < DOUBLE_CLICK) {
             return;
         }
+        self.open_or_close(now, JUST_NOW);
+    }
+
+    /// Closes the window if it is in front, or was there until so long ago.
+    fn open_or_close(&mut self, now: Instant, until: Duration) {
         match self.app.get_webview_window(LABEL) {
-            Some(window) if self.was_in_front(&window, now) => {
+            Some(window) if self.was_in_front(&window, now, until) => {
                 let _ = window.destroy();
             }
             _ => self.open(),
         }
     }
 
-    fn was_in_front(&self, window: &WebviewWindow, now: Instant) -> bool {
+    fn was_in_front(&self, window: &WebviewWindow, now: Instant, until: Duration) -> bool {
         !window.is_minimized().unwrap_or(false)
-            && self.lost_focus_at.is_none_or(|lost_at| now.saturating_duration_since(lost_at) < JUST_NOW)
+            && self.lost_focus_at.is_none_or(|lost_at| now.saturating_duration_since(lost_at) < until)
     }
 
     /// Opens the window, or brings it to the front if it is open.
@@ -154,7 +167,7 @@ impl Keeper {
 
     fn create(&mut self) -> tauri::Result<WebviewWindow> {
         let window = WebviewWindowBuilder::new(&self.app, LABEL, WebviewUrl::default())
-            .title("Sonosc")
+            .title(NAME)
             .theme(Some(Theme::Dark))
             .background_color(BACKGROUND)
             .inner_size(SIZE.0, SIZE.1)

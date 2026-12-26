@@ -1,8 +1,8 @@
 .saver-preview {
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  width: 72px;
+  height: 72px;
   border-radius: 50%;
   background: #000;
   color: var(--text-2);

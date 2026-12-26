@@ -118,3 +118,15 @@ PY
 git commit -q -m "Windows program $VERSION: signed, offered as an update" latest.json
 git push -q origin HEAD
 echo "Offered $VERSION: $URL"
+
+# So that nobody has to wait six hours: the controller tells the program to look now. First GitHub has
+# to show the new latest.json, it gives out old copies for up to five minutes. If one of the two does
+# not work out, the update is offered all the same.
+echo "== Tell the program"
+for try in {1..30}; do
+  curl -sfL "https://raw.githubusercontent.com/$REPO/main/windows/latest.json" | cmp -s - latest.json && break
+  [ "$try" -lt 30 ] || { echo "GitHub still shows the old version. The program looks by itself every six hours"; exit 0; }
+  sleep 15
+done
+ssh sonosc sudo systemctl kill -s USR1 sonosd ||
+  echo "The controller does not answer. The program looks by itself every six hours"

@@ -1,8 +1,7 @@
 .savers {
   display: grid;
-  /* As many as fit side by side, the rest in the next line. */
-  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
-  gap: 12px 0;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px 0;
   margin: 0 -6px 12px;
 }
 

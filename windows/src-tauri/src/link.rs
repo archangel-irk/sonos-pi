@@ -7,12 +7,14 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
+use crate::films::Cinema;
 use crate::messages::{FromController, ToController};
 use crate::mirror::Mirror;
 use crate::settings::Settings;
 use crate::spotify::Command;
+use crate::update::Updates;
 use crate::view::{self, Ui};
 
 const PORT: u16 = 7373;
@@ -44,7 +46,10 @@ pub struct Parts {
     pub app: AppHandle,
     pub ui: Ui,
     pub mirror: Mirror,
+    pub cinema: Cinema,
     pub spotify: Sender<Command>,
+    /// Whether the controller wants to hear the sound of Spotify.
+    pub listen: Sender<bool>,
     /// The other end of the outbox.
     pub controller: SyncSender<ToController>,
 }
@@ -64,6 +69,7 @@ pub fn start(parts: Parts, outbox: Receiver<ToController>, asked_to_connect: Rec
             let end = talk(&parts, &outbox);
             let was_refused = matches!(end, End::Refused);
             parts.mirror.show(None);
+            let _ = parts.listen.send(false);
             // While it is tried again and again this stays, otherwise the window would flicker.
             parts.ui.change(|view| {
                 view.link = match end {
@@ -175,6 +181,13 @@ fn receive(mut lines: BufReader<TcpStream>, parts: &Parts) -> Error {
             Ok(FromController::Screen(screen)) => parts.ui.change(|view| view.screen = Some(screen)),
             Ok(FromController::Settings(savers)) => parts.ui.change(|view| view.savers = Some(savers)),
             Ok(FromController::Mirror { image }) => parts.mirror.show(image),
+            Ok(FromController::Films { films }) => parts.cinema.set(films),
+            Ok(FromController::Listen { on }) => {
+                let _ = parts.listen.send(on);
+            }
+            // Only a hint to look now and not in some hours. What is found there still needs our
+            // signature, and a click.
+            Ok(FromController::LookForUpdate) => parts.app.state::<Updates>().check(),
             Ok(_) => {}
             // A message that we do not understand is no reason to hang up: the knob still works.
             Err(error) if error.kind() == ErrorKind::InvalidData => {

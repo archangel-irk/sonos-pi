@@ -1,19 +1,18 @@
+import { useFilms } from "./controller";
 import "./SaverPreview.css";
-
-// All files of the folder as { "./previews/matrix.webp": address }. Vite writes this list when it builds.
-const FILES = import.meta.glob<string>("./previews/*.webp", { eager: true, query: "?url", import: "default" });
 
 const isCalm = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** The small round film of a saver. id null: no saver. */
 export function SaverPreview({ id, title }: { id: string | null; title: string }) {
-  const film = FILES[`./previews/${id}.webp`];
+  const films = useFilms();
 
   if (id === null) return <div className="saver-preview is-none" />;
-  // The controller is newer than this program and knows a saver that we have no film of.
-  if (!film) return <div className="saver-preview">{title.charAt(0)}</div>;
+  // Not every saver needs a film. And at the first moment none is here yet.
+  if (!films[id]) return <div className="saver-preview">{title.charAt(0)}</div>;
+  const film = `data:image/webp;base64,${films[id]}`;
   if (isCalm.matches) {
-    return <canvas className="saver-preview" width={120} height={120} ref={(canvas) => drawOnce(canvas, film)} />;
+    return <canvas className="saver-preview" width={144} height={144} ref={(canvas) => drawOnce(canvas, film)} />;
   }
   return <img className="saver-preview" src={film} alt="" />;
 }

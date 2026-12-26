@@ -9,7 +9,7 @@ use tauri::{App, AppHandle, Manager, Wry, include_image};
 
 use crate::messages::Source;
 use crate::view::{Link, Ui, Update, View};
-use crate::{commands, window};
+use crate::{NAME, commands, window};
 
 const ID: &str = "main";
 
@@ -31,7 +31,7 @@ impl Tray {
     /// Without texts: the first `draw` comes at once.
     pub fn new(app: &App) -> tauri::Result<Self> {
         let nothing = None::<&str>; // no keyboard shortcut
-        let open = MenuItem::with_id(app, "open", "Open Sonosc", true, nothing)?;
+        let open = MenuItem::with_id(app, "open", format!("Open {NAME}"), true, nothing)?;
         let link = MenuItem::with_id(app, "connect", "", false, nothing)?;
         let shows = MenuItem::with_id(app, "shows", "Controller shows:", false, nothing)?;
         let mut sources = Vec::new();
@@ -57,7 +57,7 @@ impl Tray {
 
         let icon = TrayIconBuilder::with_id(ID)
             .icon(include_image!("icons/tray-off.png"))
-            .tooltip("Sonosc")
+            .tooltip(NAME)
             .menu(&menu)
             .show_menu_on_left_click(false)
             .on_menu_event(move |app, event| {
@@ -98,7 +98,7 @@ impl Tray {
         } else {
             include_image!("icons/tray-off.png")
         }))?;
-        self.icon.set_tooltip(Some(format!("Sonosc: {}", look.link)))?;
+        self.icon.set_tooltip(Some(format!("{NAME}: {}", look.link)))?;
         self.link.set_text(&look.link)?;
         self.link.set_enabled(look.can_connect)?;
         for (item, line) in self.sources.iter().zip(&look.sources) {

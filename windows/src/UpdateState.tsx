@@ -81,7 +81,7 @@ function lookOf({ version, update, updated_from }: View): Look {
         ends: alone,
         reading: update.state === "latest" ? 100 : "off",
         title: update.state === "latest" ? "This is the latest version" : "Not checked yet",
-        text: "Sonosc checks by itself every six hours.",
+        text: "Sonos Controller checks by itself every six hours.",
         button: check("Check for updates"),
       };
     case "checking":
