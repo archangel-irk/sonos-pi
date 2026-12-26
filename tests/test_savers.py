@@ -1,12 +1,15 @@
-"""Every saver with every option: does it keep to what savers/__init__.py promises?"""
+"""Every saver with every option: does it keep to what savers/__init__.py promises? And the music."""
 import json
+import time
 import unittest
+from unittest import mock
 
 import helpers  # noqa: F401 - it makes the program importable
 
 import numpy
 
 import savers
+from savers import nixie, scope, sound, spectrum
 from savers.options import Color, Many, One, Range
 from settings import Settings
 
@@ -50,6 +53,69 @@ class EverySaver(unittest.TestCase):
             for option in saver.OPTIONS:
                 chosen = defaults[option.id]
                 self.assertEqual(list(chosen) if isinstance(option, Many) else chosen, option.default, name)
+
+
+def tone(hertz, loud, delay=0.0):
+    """A piece of music as it comes from the PC. delay: seconds."""
+    return loud * numpy.sin(2 * numpy.pi * hertz * (numpy.arange(sound.SAMPLES) / sound.RATE + delay))
+
+
+class MovedByMusic(unittest.TestCase):
+    def play(self, samples, draw, times=60):
+        """The last picture after two seconds of the same sound."""
+        with mock.patch.object(sound, "latest", lambda: samples):
+            return [draw(number / 30) for number in range(times)][-1]
+
+    def test_old_sound_is_gone(self):
+        sound.put(tone(100, 1))
+        self.assertEqual(sound.latest().size, sound.SAMPLES)
+        with mock.patch.object(sound, "GONE", 0):
+            self.assertIsNone(sound.latest())
+
+    def test_the_wave_stands_still_and_fills_the_screen(self):
+        def height(samples):
+            return self.play(samples, scope.Music().curve)[1]
+
+        first = height(tone(150, 0.5))
+        self.assertAlmostEqual(first.max(), scope.LOUDEST, delta=0.2)
+        for loud, delay in (0.5, 0.0013), (0.5, 0.0041), (0.02, 0):
+            self.assertLess(numpy.abs(height(tone(150, loud, delay)) - first).max(), 0.35, (loud, delay))
+
+    def test_a_pause_is_a_flat_line_and_then_the_other_waves_go_on(self):
+        for silence in None, numpy.zeros(sound.SAMPLES), tone(100, 0.00003):
+            music = scope.Music()
+            self.assertLess(numpy.abs(self.play(silence, music.curve, times=10)[1]).max(), 0.1)
+            self.assertIsNone(self.play(silence, music.curve))
+
+    def test_the_bars_stand_where_the_tones_are(self):
+        for hertz, bar in (50, 0), (640, 10), (8900, 19):
+            saver = spectrum.Spectrum()
+            self.play(tone(hertz, 0.1), saver.frame)
+            self.assertEqual((saver.height.argmax(), round(saver.height.max(), 1)), (bar, 1), hertz)
+
+    def test_a_deep_tone_is_not_the_same_in_all_deep_bars(self):
+        saver = spectrum.Spectrum()
+        self.play(tone(60, 0.1), saver.frame)
+        self.assertGreater(numpy.abs(numpy.diff(saver.height[:5])).min(), 0.02)
+
+    def test_a_silent_spectrum_glows_softly(self):
+        for shape in "bars", "circle":
+            picture = self.play(None, spectrum.Spectrum(shape=shape).frame)
+            self.assertGreater(numpy.count_nonzero(picture), 1000)
+
+
+class NewDigit(unittest.TestCase):
+    def test_from_the_first_moment_to_the_last(self):
+        for change, seconds in ("soft", nixie.FADE), ("roll", nixie.ROLL):
+            text = "19:59"
+            clock = nixie.Nixie(change=change, now=lambda: time.strptime(text, "%H:%M"))
+            before = clock.frame(0).copy()
+            text = "20:00"
+            self.assertTrue((clock.frame(4) == before).all())  # nothing jumps, 4 is one breath of the dots
+            for moment in seconds / 2, seconds - 1e-9, seconds:
+                clock.frame(4 + moment)
+            after = nixie.Nixie(now=lambda: time.strptime(text, "%H:%M"))
+            self.assertTrue((clock.frame(8) == after.frame(8)).all())
 
 
 class Options(unittest.TestCase):

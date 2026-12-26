@@ -34,11 +34,13 @@ _frame = _Frame(None, None, False, None)  # what to draw when it is the cover's 
 _ring = VolumeRing()                      # what lies over the cover while the volume changes
 _is_new = False
 
-_on_change = lambda what: None    # noqa: E731 - replaced by listen()
+_on_change = lambda what, needs_sound: None  # noqa: E731 - replaced by listen()
 
 
 def listen(on_change):
-    """on_change(what) is called when the screen goes over to COVER, SAVER or DARK."""
+    """on_change(what, needs_sound) is called when the screen goes over to COVER, SAVER or DARK.
+
+    needs_sound: there is a saver that moves with the music, see savers/sound.py."""
     global _on_change
     _on_change = on_change
 
@@ -48,7 +50,7 @@ def show(cover, volume, muted, source, is_playing, asked_at=0):
     global _frame
     frame = _Frame(cover, volume, muted, source, asked_at)
     with _news() as now:
-        _schedule.show(now, is_playing)
+        _schedule.show(now, is_playing, is_heard=source == "pc")
         if frame != _frame:
             _schedule.touch(now)  # there is something to see, also in the middle of a silence
             if replace(frame, cover=_frame.cover) != _frame:
@@ -99,7 +101,7 @@ def _loop():
     cover = None        # the cover in that picture
     bare = None         # the same cover without the ring, ready for the panel
     film = None         # the saver that is running
-    told = DARK         # the last word to _on_change
+    told = DARK, False  # the last words to _on_change
     look_again = NEVER  # the moment when something is due, even without news
     brightness = {COVER: 100, DARK: 0}
     while True:
@@ -112,11 +114,13 @@ def _loop():
             settings = _schedule.settings
             frame = _frame
         look_again = now + lasts
+        needs_sound = False
 
         try:
             if what == SAVER:
                 options = settings.options_of(saver)
                 brightness[SAVER] = options.pop(savers.BRIGHTNESS.id)
+                needs_sound = savers.wants_sound(saver, options)
                 if film is None or film.name != saver:
                     film = _Film(saver, options)
                 elif film.options != options:
@@ -141,9 +145,9 @@ def _loop():
             film = drawn = None
             look_again = min(look_again, now + 1)
 
-        if what != told:
-            told = what
-            _on_change(what)
+        if (what, needs_sound) != told:
+            told = what, needs_sound
+            _on_change(what, needs_sound)
 
 
 class _Film:

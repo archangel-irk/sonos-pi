@@ -1,4 +1,4 @@
-"""The screen of an analogue oscilloscope: figures, a heartbeat and an atom on a glowing glass.
+"""The screen of an analogue oscilloscope: the music, figures, a heartbeat and an atom on a glowing glass.
 
 A real tube has no pixels and no frames. A beam of electrons runs along the curve, the phosphor on
 the glass lights up where the beam hits it, and goes on glowing for a moment. The saver does the
@@ -13,6 +13,7 @@ import math
 import numpy
 from PIL import Image, ImageFilter
 
+from savers import sound
 from savers.options import Color, Many, One, Range
 from savers.pixels import SIZE, palette
 
@@ -51,6 +52,12 @@ HEARTBEAT = 0.9    # seconds from one beat of the heart to the next
 # The line of one beat on a cardiogram: (when, how high, how wide), from 0 to 1 of the beat.
 HEART = ((.22, .16, .030), (.345, -.18, .010), (.375, 1.25, .013), (.405, -.36, .012), (.62, .30, .045))
 ORBIT = 3.3        # half of the length of an electron's path
+
+LOUDEST = 2.7      # divisions from the middle line to the top of the loudest music
+PAUSE = 1.0        # seconds of silence until the other curves take over
+SHORT_GLOW = 0.06  # seconds, the AFTERGLOW of music: it never repeats itself, old waves would cover the new one
+MILLISECOND = sound.RATE // 1000  # samples
+SILENT = numpy.zeros(sound.SAMPLES, numpy.float32)
 
 
 # The curves. Each returns x and y of all points, in divisions, and how brightly the beam shines there.
@@ -123,12 +130,58 @@ def _angle(radians):
     return radians % (2 * math.pi)
 
 
+class Music:
+    """The sound that comes from the PC, 17 milliseconds of it across the screen."""
+
+    def __init__(self):
+        self.gain = sound.Gain()
+        self.heard_at = None
+
+    def curve(self, seconds):
+        """The same as the curves above, None: there is nothing to hear."""
+        samples = sound.latest()
+        if samples is None:
+            samples = SILENT
+        # The first sound takes a moment: at the start it is a pause, too, and the beam draws a flat line.
+        if self.heard_at is None or numpy.abs(samples).max() > sound.QUIET:
+            self.heard_at = seconds
+        if seconds - self.heard_at > PAUSE:
+            return None
+        # Without the highest tones, they would only make the line thick.
+        wave = _smooth(self.gain.even(samples), MILLISECOND // 4)
+        middle = _trigger(wave)
+        height = LOUDEST * wave[middle - ACROSS.size // 2:middle + ACROSS.size // 2]
+        # The faster the beam moves, the less light it leaves behind.
+        return ACROSS, height, 0.35 + 1 / (1 + 10 * numpy.abs(numpy.gradient(height)))
+
+
+def _trigger(wave):
+    """Return the sample that belongs into the middle of the screen, so that the wave seems to stand.
+
+    Every piece of sound begins somewhere else in the wave: drawn as they come, the curve would jump
+    about. So a scope waits until the wave rises through zero and always puts that moment in the same
+    place. Music does it many times, we take the steepest rise.
+    """
+    smooth = _smooth(wave, MILLISECOND)  # the bass decides, not the hiss
+    near = MILLISECOND // 2
+    first, last = ACROSS.size // 2, wave.size - ACROSS.size // 2
+    rises = (smooth[first:last] < 0) & (smooth[first + 1:last + 1] >= 0)
+    steepness = smooth[first + near:last + near] - smooth[first - near:last - near]
+    return first + numpy.argmax(rises * steepness)
+
+
+def _smooth(samples, width):
+    """Every sample becomes the average of its surroundings."""
+    return numpy.convolve(samples, numpy.ones(width) / width, "same")
+
+
 # One after the other: its name in the options, the curve, and what it wants to know besides the time.
+# The music is not among them: it comes when there is some, and then it is alone.
 SCENES = [
     ("lissajous", lissajous, 2, 3), ("pulse", pulse), ("lissajous", lissajous, 1, 2), ("beat", beat),
     ("lissajous", lissajous, 3, 4), ("atom", atom), ("lissajous", lissajous, 5, 4),
 ]
-WAVES = {"lissajous": "Lissajous", "beat": "Beat", "pulse": "Pulse", "atom": "Atom"}
+WAVES = {"lissajous": "Lissajous", "beat": "Beat", "pulse": "Pulse", "atom": "Atom", "music": "Music"}
 
 
 class Scope:
@@ -145,20 +198,29 @@ class Scope:
     def __init__(self, color="cyan", glass="bright", waves=tuple(WAVES), speed=100):
         self.colours = (_on_bright_glass if glass == "bright" else _on_dark_glass)(*TINTS[color])
         self.glass = _glass(GRID if glass == "dark" else -GRID)
+        self.music = Music() if "music" in waves else None
         self.scenes = [scene for name, *scene in SCENES if name in waves] or [(silence,)]
         self.speed = speed / 100
         self.phosphor = numpy.full((SIZE, SIZE), DARK, numpy.float32)
         self.drawn_at = 0.0
 
+    @staticmethod
+    def wants_sound(options):
+        return "music" in options["waves"]
+
     def frame(self, seconds):
-        self.phosphor *= math.exp(-(seconds - self.drawn_at) / AFTERGLOW)
+        music = self.music and self.music.curve(seconds)
+        self.phosphor *= math.exp(-(seconds - self.drawn_at) / (SHORT_GLOW if music else AFTERGLOW))
         self.drawn_at = seconds
-        time = seconds * self.speed
-        curve, *settings = self.scenes[int(time // SCENE) % len(self.scenes)]
-        numpy.maximum(self.phosphor, _beam(*_evenly(*curve(time, *settings))), out=self.phosphor)
+        curve = music or self._scene(seconds * self.speed)
+        numpy.maximum(self.phosphor, _beam(*_evenly(*curve)), out=self.phosphor)
         light = self.phosphor.astype(numpy.uint8)
         # Together they can be more than 255. "clip" takes the last colour then: brighter than white is white.
         return self.colours.take(self.glass + light + _halo(light), mode="clip")
+
+    def _scene(self, time):
+        curve, *settings = self.scenes[int(time // SCENE) % len(self.scenes)]
+        return curve(time, *settings)
 
 
 def _on_bright_glass(glass, corner):

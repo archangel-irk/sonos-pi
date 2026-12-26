@@ -29,6 +29,26 @@ class Rules(unittest.TestCase):
         self.schedule.show(0, is_playing=True)
         self.assertEqual(self.at(500), (COVER, NEVER))
 
+    def test_music_that_moves_a_saver(self):
+        self.schedule.settings = Settings(saver="spectrum", saver_after=5)
+        self.schedule.show(0, is_playing=True, is_heard=True)
+        self.assertEqual(self.schedule.at(0), (COVER, None, 10))
+        self.assertEqual(self.schedule.at(10), (SAVER, "spectrum", NEVER))
+        self.schedule.touch(60)  # the knob, or the next track
+        self.assertEqual(self.schedule.at(65), (COVER, None, 5))
+        self.assertEqual(self.schedule.at(70)[0], SAVER)
+        self.schedule.show(80, is_playing=False, is_heard=True)
+        self.assertEqual(self.schedule.at(100)[0], COVER, "silence has its own rules")
+        self.schedule.show(110, is_playing=True)
+        self.assertEqual(self.schedule.at(500), (COVER, None, NEVER), "a Sonos speaker")
+
+    def test_most_savers_do_not_care_for_the_music(self):
+        self.schedule.show(0, is_playing=True, is_heard=True)
+        self.assertEqual(self.at(500), (COVER, NEVER))
+        for waves, seen in (["beat"], COVER), (["beat", "music"], SAVER):
+            self.schedule.settings = Settings(saver="scope", options={"scope": {"waves": waves}})
+            self.assertEqual(self.at(500)[0], seen, waves)
+
     def test_silence(self):
         self.schedule.show(0, is_playing=True)
         self.schedule.show(100 * MINUTE, is_playing=False)

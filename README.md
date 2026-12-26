@@ -7,7 +7,10 @@ speakers at home, and Spotify on a Windows PC.
 - The screen shows the cover. While the volume changes, a ring of ticks, the number and an icon of the
   source lie over it.
 - After five minutes of silence a screen saver starts: falling glyphs, a campfire, a clock of nixie tubes, an
-  oscilloscope. After an hour the screen goes dark. All of it can be changed on the PC.
+  oscilloscope, a spectrum analyser. After an hour the screen goes dark. All of it can be changed on the PC.
+- The oscilloscope (its wave "Music") and the spectrum move with the real sound of Spotify. If one of them is
+  chosen, it comes while Spotify plays, too: ten seconds after a new cover. A Sonos speaker gives nobody
+  its sound, so there the cover stays.
 - For Sonos the number is dim while the speaker has not confirmed a turn for 0.3 seconds.
 - The light in the knob always shows the volume: red is silence, then green, cyan, blue, violet.
   It is bright while the knob is turned and dim the rest of the time.
@@ -41,6 +44,7 @@ Start with `init.py`, it is short and names every part. Then take any file, each
 | `panel.py` | sends pictures to the round screen | one thread owns the device, sending only what changed |
 | `lamp.py` | how bright the round screen is | the chip's own pulse-width modulation |
 | `savers/` | the screen savers, start with `savers/__init__.py` | drawing with whole arrays (numpy) |
+| `savers/sound.py` | the sound of the PC, for the savers that move with it | two threads that meet without waiting |
 | `settings.py` | what was chosen on the PC | taking only what makes sense from outside |
 | `mirror.py` | shows the window on the PC what is on the round screen | working only while somebody looks |
 | `volume_knob.py` | reads turns, sets the LEDs | interrupts, a lock around a shared bus |
@@ -53,6 +57,11 @@ Two things meet in one path when the knob is turned:
     volume_knob -> init.knob_turned -> knob_light.wake
                                     -> sonos_home.change_volume -> init.source_changed -> display.show
                                        (or pc.py)                                      -> knob_light.show
+
+The sound goes the other way. The program on the PC sends it only while a saver needs it:
+
+    display -> init.screen_changed -> pc.py: "listen"
+    pc.py: "sound" -> savers/sound.py <- savers/scope.py, savers/spectrum.py
 
 The program on the PC is in [windows/](windows/README.md), written in Rust.
 

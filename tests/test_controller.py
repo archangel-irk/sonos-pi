@@ -201,18 +201,23 @@ class FakeSaver:
 class Display(unittest.TestCase):
     def setUp(self):
         self.saver = FakeSaver()
-        self.told = []
+        self.told, self.needed_sound = [], []
         for patch in (mock.patch.object(display.savers, "find", lambda name: lambda **options: self.saver),
-                      mock.patch.object(schedule, "AFTER_A_TURN", 0.1)):
+                      mock.patch.object(schedule, "COVER_FOR", 0.1)):
             patch.start()
             self.addCleanup(patch.stop)
-        display.listen(self.told.append)
+        display.listen(self.on_change)
         self.minutes(saver=None, saver_after=5, dark_after=0)
         display.try_out(None)  # the test before may have started it for a minute
         display.turn_off()
         self.assertTrue(wait_until(self.dark))
         self.told.clear()
+        self.needed_sound.clear()
         self.addCleanup(display.turn_off)
+
+    def on_change(self, what, needs_sound):
+        self.told.append(what)
+        self.needed_sound.append(needs_sound)
 
     def dark(self):
         return panel._brightness == 0
@@ -237,6 +242,18 @@ class Display(unittest.TestCase):
         self.assertTrue(wait_until(self.lit))
         self.assertTrue(wait_until(self.dark))
         self.assertEqual(self.told[3:], ["cover", "saver", "dark"], "the knob starts it again")
+
+    def test_the_sound_is_needed_only_while_its_saver_is_seen(self):
+        self.minutes(saver="fake", saver_after=5, dark_after=0)
+        with mock.patch.object(display.savers, "wants_sound", lambda name, options: True):
+            display.show(None, 10, False, "pc", is_playing=True)
+            self.assertTrue(wait_until(lambda: self.told == ["cover", "saver"]))
+            display.wake()
+            self.assertTrue(wait_until(lambda: len(self.told) == 4))
+            display.show(None, 10, False, "sonos", is_playing=True)
+            self.assertTrue(wait_until(lambda: len(self.told) == 5))
+        self.assertEqual(self.told, ["cover", "saver", "cover", "saver", "cover"])
+        self.assertEqual(self.needed_sound, [False, True, False, True, False])
 
     def test_frames_come_in_even_steps(self):
         display.try_out("fake")

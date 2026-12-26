@@ -12,6 +12,7 @@ of Windows, and a PC that is switched off is simply a connection that is not the
     settings  saver, saver_after, dark_after, options    see settings.py; only what is new is enough
     try_out   saver                            show it for a minute, null: enough
     watch     on                               the window is open: send what is on our screen
+    sound     samples                          what Spotify plays now, see _samples()
     log       text                             for our journal
     ping                                       every ten seconds
 
@@ -23,15 +24,20 @@ of Windows, and a PC that is switched off is simply a connection that is not the
     screen    source, manual, online, now, volume, muted, speaker, speakers, pinned
     settings  saver, saver_after, dark_after, savers     with all their options, to choose from
     mirror    image                            a JPEG in base64, null: our screen is dark
+    listen    on                               a saver moves with the music: send the sound
+    look_for_update                            there is a new version of the program
     pong
 """
 import base64
 import socket
 import threading
 
+import numpy
+
 import covers
 import savers
 from link import Link
+from savers import sound
 from source import Source
 
 PORT = 7373
@@ -79,12 +85,20 @@ class PcSource(Source):
 
     def change_volume(self, steps):
         """Called from the knob's thread. The PC changes the volume and reports the new one."""
+        self._send(type="volume", steps=steps)
+
+    def look_for_update(self):
+        """The program does it by itself, but only every few hours."""
+        self._send(type="look_for_update")
+
+    def _send(self, **message):
+        """To the PC, if it is there. Otherwise nobody needs the message any more."""
         link = self._link
         if link is not None:
-            link.send(type="volume", steps=steps)
+            link.send(**message)
 
     def tell(self, kind, **fact):
-        """kind: "screen" or "settings". The program shows them, also if it connects only later."""
+        """kind: "screen", "settings" or "listen". The program gets it also if it connects only later."""
         with self._facts_lock:
             if fact == self._facts.get(kind):
                 return  # called for every step of the knob, and it is news only sometimes
@@ -191,6 +205,8 @@ class PcSource(Source):
                 self._on_try_out(saver)
         elif kind == "watch":
             self._on_watch(bool(message["on"]))
+        elif kind == "sound":
+            sound.put(_samples(message["samples"]))
         elif kind == "log":
             print("PC: {}".format(_printable(message["text"], 500)))
         elif kind == "ping":
@@ -209,6 +225,16 @@ class PcSource(Source):
         if message != self._said:
             print(message)
             self._said = message
+
+
+def _samples(text):
+    """The newest 1024 samples, one channel, 24000 a second, 16 bits each. Return them from -1 to 1.
+
+    One message begins before the last one ended, so a saver always has enough to look at."""
+    data = base64.b64decode(text)
+    if len(data) != 2 * sound.SAMPLES:
+        raise ValueError("a piece of sound has the wrong length")
+    return numpy.frombuffer(data, "<i2").astype(numpy.float32) / 32768
 
 
 def _percent(value):

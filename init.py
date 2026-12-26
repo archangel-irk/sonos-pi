@@ -67,11 +67,12 @@ def question_changed():
         refresh()
 
 
-def screen_changed(what):
+def screen_changed(what, needs_sound):
     global screen_now
     with lock:
         screen_now = what
         refresh()
+    sources["pc"].tell("listen", on=needs_sound)
 
 
 def settings_picked(values):
@@ -121,6 +122,8 @@ sources = {
 
 # systemd stops a service with SIGTERM. As an exception it lets "finally" below do its work.
 signal.signal(signal.SIGTERM, lambda number, frame: sys.exit(0))
+# "systemctl kill -s USR1 sonosd": a new version of the program for the PC was released just now.
+signal.signal(signal.SIGUSR1, lambda number, frame: sources["pc"].look_for_update())
 
 try:
     knob_light.show(before.get("volume"), before.get("muted", False))

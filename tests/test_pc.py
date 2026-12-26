@@ -11,11 +11,13 @@ from unittest import mock
 
 from helpers import wait_until
 
+import numpy
 from PIL import Image
 
 import covers
 import pairing
 import pc
+from savers import sound
 
 
 class FakeProgram:
@@ -159,6 +161,26 @@ class Connection(unittest.TestCase):
         self.assertEqual(program.read(), {"type": "mirror", "image": None})
         program.close()
         self.assertTrue(wait_until(lambda: self.watched == [True, False]), "nobody looks any more")
+
+    def test_sound(self):
+        self.source.tell("listen", on=True)
+        program = self.paired()
+        self.assertEqual(program.read(), {"type": "listen", "on": True}, "again with every connection")
+        samples = numpy.linspace(-32768, 32767, 1024).astype("<i2")
+        with mock.patch.object(sound, "put") as put:
+            program.send(type="sound", samples=base64.b64encode(samples.tobytes()).decode())
+            self.assertTrue(wait_until(lambda: put.called))
+            got, = put.call_args.args
+            self.assertEqual((got.shape, got[0], got.dtype), ((1024,), -1, numpy.float32))
+            program.send(type="sound", samples=base64.b64encode(samples[1:].tobytes()).decode())
+            self.assertIsNone(program.read(), "a piece of another size is nonsense")
+            self.assertEqual(put.call_count, 1)
+
+    def test_look_for_an_update(self):
+        self.source.look_for_update()  # nobody is there, nothing happens
+        program = self.paired()
+        self.source.look_for_update()
+        self.assertEqual(program.read(), {"type": "look_for_update"})
 
     def test_cover(self):
         picture = Image.new("RGBA", (300, 300), (0, 0, 0, 0))
