@@ -10,7 +10,7 @@ speakers at home, and Spotify on a Windows PC.
   oscilloscope, a spectrum analyser, the running wave of a DJ's deck. After an hour the screen goes dark.
   All of it can be changed on the PC.
 - The oscilloscope (its wave "Music"), the spectrum and the DJ deck move with the real sound of Spotify. If
-  one of them is chosen, it comes while Spotify plays, too: ten seconds after a new cover. A Sonos speaker
+  one of them is chosen, it comes while Spotify plays, too: five seconds after a new cover. A Sonos speaker
   gives nobody its sound, so there the cover stays.
 - For Sonos the number is dim while the speaker has not confirmed a turn for 0.3 seconds.
 - The light in the knob always shows the volume: red is silence, then green, cyan, blue, violet.

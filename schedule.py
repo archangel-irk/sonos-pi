@@ -14,7 +14,7 @@ import savers
 
 COVER, SAVER, DARK = "cover", "saver", "dark"
 
-COVER_FOR = 10     # seconds, after a turn of the knob or a new track, before a saver may come (back)
+COVER_FOR = 5      # seconds, after a turn of the knob or a new track, before a saver may come (back)
 TRY_OUT_FOR = 60   # seconds
 NEVER = float("inf")
 

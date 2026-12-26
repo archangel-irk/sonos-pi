@@ -8,7 +8,7 @@ from unittest import mock
 import helpers  # noqa: F401 - it makes the program importable
 
 import settings
-from schedule import COVER, DARK, NEVER, SAVER, Schedule
+from schedule import COVER, COVER_FOR, DARK, NEVER, SAVER, Schedule
 from settings import Settings
 
 MINUTE = 60
@@ -32,11 +32,11 @@ class Rules(unittest.TestCase):
     def test_music_that_moves_a_saver(self):
         self.schedule.settings = Settings(saver="spectrum", saver_after=5)
         self.schedule.show(0, is_playing=True, is_heard=True)
-        self.assertEqual(self.schedule.at(0), (COVER, None, 10))
-        self.assertEqual(self.schedule.at(10), (SAVER, "spectrum", NEVER))
+        self.assertEqual(self.schedule.at(0), (COVER, None, COVER_FOR))
+        self.assertEqual(self.schedule.at(COVER_FOR), (SAVER, "spectrum", NEVER))
         self.schedule.touch(60)  # the knob, or the next track
-        self.assertEqual(self.schedule.at(65), (COVER, None, 5))
-        self.assertEqual(self.schedule.at(70)[0], SAVER)
+        self.assertEqual(self.schedule.at(60 + COVER_FOR - 1), (COVER, None, 1))
+        self.assertEqual(self.schedule.at(60 + COVER_FOR)[0], SAVER)
         self.schedule.show(80, is_playing=False, is_heard=True)
         self.assertEqual(self.schedule.at(100)[0], COVER, "silence has its own rules")
         self.schedule.show(110, is_playing=True)
@@ -63,7 +63,7 @@ class Rules(unittest.TestCase):
     def test_the_knob_in_the_silence(self):
         self.schedule.show(0, is_playing=False)
         self.schedule.touch(90 * MINUTE)
-        self.assertEqual(self.at(90), (COVER, 10 / 60))
+        self.assertEqual(self.at(90), (COVER, COVER_FOR / 60))
         self.assertEqual(self.at(91)[0], SAVER)
         self.assertEqual(self.at(150), (DARK, NEVER))
 
@@ -101,7 +101,7 @@ class Rules(unittest.TestCase):
         self.schedule.show(0, is_playing=False)
         self.schedule.try_out(10 * MINUTE, "nixie")
         self.schedule.try_out(10 * MINUTE, None)
-        self.assertEqual(self.at(10), (COVER, 10 / 60))
+        self.assertEqual(self.at(10), (COVER, COVER_FOR / 60))
         self.assertEqual(self.schedule.at(11 * MINUTE)[:2], (SAVER, "fire"))
 
     def test_music_ends_trying_out(self):
