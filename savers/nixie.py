@@ -66,8 +66,9 @@ class Nixie:
     def __init__(self, tubes="hours", look="dark", change="soft", now=time.localtime):
         """now: returns the time to show, a test can put its own here."""
         self._now, self._rolls = now, change == "roll"
-        # It begins with other digits. So a person who has just chosen how they change sees it at once.
-        self._digits = [(digit + 1) % 10 for digit in self._read_clock()]
+        # It begins with other digits, so a person who has just chosen how they change sees it at once. One
+        # less and not one more: on the way from there it comes through all ten.
+        self._digits = [(digit - 1) % 10 for digit in self._read_clock()]
         _, self._left, dots = ARRANGEMENTS[tubes]
         self._around_dots = numpy.s_[..., 66:158, dots - 16:dots + 16]
         self._room, self._dots, self._tubes = _read(file_of("mesh" if look == "mesh" else "clear", tubes))

@@ -120,11 +120,15 @@ class NewDigit(unittest.TestCase):
             self.assertTrue((clock.frame(12) == after.frame(12)).all())
 
     def test_a_new_clock_shows_how_its_digits_change(self):
-        for change in "soft", "roll":
-            clock = nixie.Nixie(change=change)
-            first, soon = clock.frame(0).copy(), clock.frame(nixie.PAUSE + nixie.FADE / 2).copy()
-            self.assertTrue((first != soon).any())
-            self.assertTrue((soon != clock.frame(4)).any())
+        for change, seen in ("soft", {0, 1}), ("roll", set(range(10))):
+            clock = nixie.Nixie(change=change, now=lambda: time.strptime("11:11", "%H:%M"))
+            digits = set()
+            for number in range(4 * clock.FPS):
+                clock.frame(number / clock.FPS)
+                digits.update(digit for before, digit, share in clock._glowing)
+                digits.update(before for before, digit, share in clock._glowing)
+            self.assertEqual(digits, seen)
+            self.assertEqual(clock._glowing, [(1, 1, 1)] * 4)
 
 
 class Options(unittest.TestCase):
