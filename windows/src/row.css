@@ -16,6 +16,36 @@
   > select { margin-left: auto; } /* also at the right when a long name needs a line of its own */
 }
 
+/* On or off. */
+[role="switch"] {
+  appearance: none;
+  width: 40px;
+  height: 20px;
+  border-radius: 10px;
+  background: #ffffff24;
+  transition: background 150ms;
+
+  &::before {
+    content: "";
+    display: block;
+    width: 14px;
+    height: 14px;
+    margin: 3px;
+    border-radius: 50%;
+    background: #d0d0d0;
+    transition: translate 150ms, background 150ms;
+  }
+
+  &:checked {
+    background: var(--accent);
+
+    &::before {
+      translate: 20px;
+      background: #1a1a1a;
+    }
+  }
+}
+
 /* A list of choices that opens. */
 select {
   height: 32px;

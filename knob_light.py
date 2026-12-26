@@ -14,9 +14,11 @@ BRIGHT_FOR = 3.0  # seconds after the last turn
 FADE_STEP = 0.03  # seconds
 FADE_STEPS = 20   # from bright to dim
 
-_changed = threading.Condition()  # guards the two lines below and wakes the thread
+_changed = threading.Condition()  # guards the lines below and wakes the thread
 _color = UNKNOWN
 _bright_until = 0.0
+_chosen = 100     # percent: how bright its owner wants it
+_brightest = 100  # percent, less at night
 
 
 def show(volume, muted=False):
@@ -32,6 +34,22 @@ def wake():
     global _bright_until
     with _changed:
         _bright_until = time.monotonic() + BRIGHT_FOR
+        _changed.notify()
+
+
+def use(chosen):
+    """chosen: percent of all its brightness, for bright and for dim."""
+    global _chosen
+    with _changed:
+        _chosen = chosen
+        _changed.notify()
+
+
+def dim(brightest):
+    """brightest: percent. It never gets brighter than that."""
+    global _brightest
+    with _changed:
+        _brightest = brightest
         _changed.notify()
 
 
@@ -52,6 +70,7 @@ def _loop():
         with _changed:
             color = _color
             level, look_again = brightness(time.monotonic(), _bright_until)
+            level *= min(_chosen, _brightest) / 100
             wanted = tuple(part * level for part in color)
             if wanted == lit:
                 _changed.wait(look_again)

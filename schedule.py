@@ -10,9 +10,13 @@
       seconds too, but it does not put off the darkness.
     - A saver is tried out from the PC: that saver for a minute, even if music plays.
 
+The saver can be drawn by lot: then it is another one each time.
+
 Nobody calls this file when the time has come. at() says what is right now and how long it stays
 right, and the display thread sleeps for so long.
 """
+import random
+
 import savers
 
 COVER, SAVER, DARK = "cover", "saver", "dark"
@@ -33,6 +37,8 @@ class Schedule:
         self._news_at = -NEVER
         self._trying = None             # the saver that is tried out
         self._try_until = -NEVER
+        self._drawn = None              # by lot, for as long as it is on the screen
+        self._drawn_before = None
 
     @property
     def has_sound(self):
@@ -70,9 +76,30 @@ class Schedule:
             self.touch(now)
         else:
             self._trying, self._try_until = saver, now + TRY_OUT_FOR
+            self._drawn = None          # a second click draws another one
 
     def at(self, now):
         """Return (COVER, SAVER or DARK; the name of the saver; seconds until the next change)."""
+        what, saver, lasts = self._plan(now)
+        if what != SAVER:
+            self._drawn = None
+        elif saver == savers.RANDOM:
+            saver = self._draw()
+        return what, saver, lasts
+
+    def _draw(self):
+        """While we can hear the music, only from those that move with it."""
+        if self._drawn is None:
+            fitting = [name for name in savers.NAMES if name != self._drawn_before
+                       and (not self.has_sound or self._moves(name))]
+            self._drawn = self._drawn_before = random.choice(fitting)
+        return self._drawn
+
+    def _moves(self, saver):
+        """Does it move with the music?"""
+        return saver == savers.RANDOM or savers.wants_sound(saver, self.settings.options_of(saver))
+
+    def _plan(self, now):
         if now < self._try_until:
             return SAVER, self._trying, self._try_until - now
         if not self._is_there:
@@ -80,7 +107,7 @@ class Schedule:
         saver = self.settings.saver
         cover_until = self._news_at + COVER_FOR
         if self._is_playing:
-            if not (self.has_sound and saver and savers.wants_sound(saver, self.settings.options_of(saver))):
+            if not (self.has_sound and saver and self._moves(saver)):
                 return COVER, None, NEVER
             if now < cover_until:
                 return COVER, None, cover_until - now

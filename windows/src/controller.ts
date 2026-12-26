@@ -58,6 +58,8 @@ export interface Savers {
   /** Minutes of silence, 0: never. */
   dark_after: number;
   savers: Saver[];
+  /** What can be adjusted about the controller itself. Empty: it is too old for that. */
+  controller: Option[];
 }
 
 export interface Saver {
@@ -72,6 +74,7 @@ export type Option = { id: string; title: string } & (
   | { kind: "one"; value: string; choices: Choice[] }
   | { kind: "many"; value: string[]; choices: Choice[] }
   | { kind: "range"; value: number; min: number; max: number; step: number; unit: string }
+  | { kind: "switch"; value: boolean }
 );
 
 export interface Choice {
@@ -105,6 +108,7 @@ export interface SaverChanges {
   saver_after?: number;
   dark_after?: number;
   options?: Record<string, Record<string, Option["value"]>>;
+  controller?: Record<string, Option["value"]>;
 }
 
 /** By the id of the saver: its small film, a WebP in base64. */

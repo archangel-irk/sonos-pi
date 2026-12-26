@@ -81,7 +81,11 @@ fn run(ui: &Ui, commands: &Receiver<Command>, controller: &SyncSender<ToControll
         // A ring that is dragged sends many commands. Do all that wait, and only then look.
         for command in first.into_iter().chain(commands.try_iter()) {
             match command {
-                Command::Turn(steps) => volume.change(steps)?,
+                Command::Turn(steps) => {
+                    volume.change(steps)?;
+                    // The controller waits for an answer to every turn, also where nothing gets louder.
+                    reported = None;
+                }
                 Command::SetVolume(level) => volume.set(level)?,
                 Command::Press(button) => {
                     press(button, &mut players, controller);

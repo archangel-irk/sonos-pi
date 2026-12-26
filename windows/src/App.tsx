@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import { controller, useView, type View } from "./controller";
+import { ControllerOptions } from "./ControllerOptions";
 import { Footer } from "./Footer";
 import { knobColor } from "./knobColor";
 import { NowPlaying } from "./NowPlaying";
@@ -57,6 +58,7 @@ function Window({ view }: { view: View }) {
       <div className="choices">
         {screen && <SourceChoice screen={screen} />}
         {screen && savers && <SaverChoice savers={savers} now={screen.now} />}
+        {screen && savers && savers.controller.length > 0 && <ControllerOptions options={savers.controller} />}
         {screen && !savers && <p className="notice">Screen savers need newer software on the controller.</p>}
       </div>
       <Footer view={view} />

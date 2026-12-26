@@ -77,6 +77,13 @@ class Many(_Option):
         return {**super().described(value), "choices": choices}
 
 
+class Switch(_Option):
+    """On or off."""
+
+    def allows(self, value):
+        return isinstance(value, bool)
+
+
 class Range(_Option):
     """A number from min to max."""
 

@@ -6,6 +6,7 @@
 
 How a part works is in its own file; README.md says which file does what.
 """
+import os
 import signal
 import sys
 import threading
@@ -14,9 +15,11 @@ import display
 import knob_light
 import memory
 import mirror
+import night
 import picture
 import savers
 import settings
+import thermometer
 import volume_knob
 from chooser import AUTO, Chooser
 from pairing import Pairing
@@ -86,6 +89,13 @@ def settings_picked(values):
     for saver in values.get("options", {}).keys() & set(savers.NAMES):
         display.try_out(saver)
     use_settings()
+    # The same with the light in the knob and with the night.
+    chosen = values.get("controller", {}).keys()
+    if chosen:
+        knob_light.wake()
+    if chosen - {settings.LIGHT.id}:
+        night.show()
+        display.try_out(None)
 
 
 def remember_wishes(**values):
@@ -96,8 +106,22 @@ def remember_wishes(**values):
 
 
 def use_settings():
+    controller = wishes.of_controller()
+    knob_light.use(controller["light"])
+    night.use(controller["night"], int(controller["night_begins"]), int(controller["night_ends"]),
+              controller["night_brightness"])
     display.use(wishes)
     sources["pc"].tell("settings", **wishes.described())
+
+
+def brightest_changed(brightest):
+    display.dim(brightest)
+    knob_light.dim(brightest)
+
+
+def restart():
+    """systemd starts a program that has ended again, see sonosd.service."""
+    os.kill(os.getpid(), signal.SIGTERM)
 
 
 def refresh():
@@ -125,7 +149,7 @@ sources = {
                        pinned=wishes.speaker, played_last=before.get("speaker")),
     "pc": PcSource(pairing, on_change=lambda playback: source_changed("pc", playback),
                    on_pick=source_picked, on_pin=speaker_pinned, on_settings=settings_picked,
-                   on_try_out=display.try_out, on_watch=mirror.watch),
+                   on_try_out=display.try_out, on_watch=mirror.watch, on_restart=restart),
 }
 
 # systemd stops a service with SIGTERM. As an exception it lets "finally" below do its work.
@@ -139,6 +163,8 @@ try:
     display.listen(screen_changed)
     mirror.start(sources["pc"].show)
     use_settings()
+    night.start(brightest_changed)
+    thermometer.start()
     source_picked(AUTO)  # nothing is known yet: the first state for the screen and for the PC
     sources["pc"].tell("films", films=savers.films())
     volume_knob.listen(knob_turned)

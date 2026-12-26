@@ -43,7 +43,9 @@ import json, sys, types
 sys.path.insert(0, "/controller")
 import numpy
 import savers, settings
-from savers import pixels
+from savers import air, pixels
+
+air.put(23)  # the temperature of the room
 
 chosen = settings.Settings()
 running = None  # the name of the saver, its options and the saver itself

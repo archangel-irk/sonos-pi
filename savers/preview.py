@@ -4,13 +4,15 @@
     python3 -m savers.preview fire sheet.png 0.04   the same, 0.04 seconds apart
     python3 -m savers.preview fire film.webp        a film of 6 seconds, as in savers/films/
     python3 -m savers.preview fire                  only how long one frame takes, best on the Pi
+    python3 -m savers.preview random film.webp      a little of the film of every saver
 """
+import pathlib
 import sys
 import time
 
 from PIL import Image, ImageDraw
 
-from savers import find
+from savers import NAMES, RANDOM, find
 from savers.pixels import SIZE, unpack
 
 
@@ -39,8 +41,25 @@ def sheet(saver, step):
 def film(saver, path, seconds=6):
     """Small and only every second picture: the window on the PC shows it as large as a coin."""
     frames = [as_seen(saver.frame(number / saver.FPS)) for number in range(seconds * saver.FPS)][::2]
-    frames = [frame.resize((144, 144), Image.LANCZOS) for frame in frames]
-    frames[0].save(path, save_all=True, append_images=frames[1:], duration=2000 // saver.FPS, loop=0, quality=80)
+    save_film([frame.resize((144, 144), Image.LANCZOS) for frame in frames], path, 2000 // saver.FPS)
+
+
+def film_of_all(path, seconds=0.8):
+    frames, milliseconds = [], []
+    for name in NAMES:
+        with Image.open(pathlib.Path(__file__).with_name("films") / (name + ".webp")) as film:
+            shown = 0
+            while shown < seconds * 1000:
+                frames.append(film.convert("RGB"))
+                milliseconds.append(film.info["duration"])
+                shown += film.info["duration"]
+                film.seek(film.tell() + 1)
+    save_film(frames, path, milliseconds)
+
+
+def save_film(frames, path, milliseconds):
+    """milliseconds: for each frame, one number or a list."""
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=milliseconds, loop=0, quality=80)
 
 
 def measure(saver, frames=150):
@@ -56,7 +75,9 @@ def measure(saver, frames=150):
 
 if __name__ == "__main__":
     chosen = sys.argv[1]
-    if len(sys.argv) == 2:
+    if chosen == RANDOM:
+        film_of_all(sys.argv[2])
+    elif len(sys.argv) == 2:
         started_at = time.perf_counter()
         one = find(chosen)()
         print("ready after {:.0f} ms".format((time.perf_counter() - started_at) * 1000))

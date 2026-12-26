@@ -1,5 +1,5 @@
 """A clock of four nixie tubes on a polished table, HH:MM. The hours stand in front, or the minutes, or all
-four in a row.
+four in a row. Above them is the temperature of the room, if there is a thermometer.
 
 A nixie tube holds ten wires, bent into the digits 0 to 9, one behind the other. The one with current
 on it glows, and lights up what is around it: the glass, the brass foot, the table.
@@ -19,9 +19,10 @@ import time
 from typing import NamedTuple
 
 import numpy
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-from savers.options import One
+from savers import air
+from savers.options import One, Switch
 from savers.pixels import SIZE, pack
 
 TOP = 22                # the photos begin in this row of the panel, above it all is black
@@ -60,10 +61,11 @@ class Nixie:
         One("tubes", "Tubes", {name: arrangement.title for name, arrangement in ARRANGEMENTS.items()}),
         One("look", "Look", {"dark": "Dark", "clear": "Clear glass", "mesh": "Mesh"}),
         One("change", "New digit", {"soft": "Soft", "roll": "Through all digits"}),
+        Switch("warmth", "Room temperature", True),
     )
     FPS = 30
 
-    def __init__(self, tubes="hours", look="dark", change="soft", now=time.localtime):
+    def __init__(self, tubes="hours", look="dark", change="soft", warmth=True, now=time.localtime):
         """now: returns the time to show, a test can put its own here."""
         self._now, self._rolls = now, change == "roll"
         # It begins with other digits, so a person who has just chosen how they change sees it at once. One
@@ -74,7 +76,8 @@ class Nixie:
         self._room, self._dots, self._tubes = _read(file_of("mesh" if look == "mesh" else "clear", tubes))
         self._dots = self._dots[self._around_dots]
         self._film, self._contrast, self._dither = _film(), _contrast(look != "clear"), _dither()
-        self._glowing = None  # what is in the picture
+        self._shows_warmth = warmth
+        self._glowing = self._warmth = None  # what is in the picture
         self._picture = numpy.zeros((SIZE, SIZE), numpy.uint16)
 
     def frame(self, seconds):
@@ -92,6 +95,10 @@ class Nixie:
                     light = photos[old] * (1 - share) ** COOLING + photos[new] * share ** COOLING
                 self._light[..., left:left + WIDTH] += light.astype(numpy.uint16)
             self._develop(self._light, ...)
+        warmth = air.latest() if self._shows_warmth else None
+        if warmth != self._warmth:
+            self._warmth = warmth
+            self._picture[:TOP] = _sign("" if warmth is None else "{}°".format(warmth))
         breath = 0.5 + 0.5 * math.cos(2 * math.pi * seconds / BREATH)
         around = self._around_dots
         self._develop(self._light[around] + (self._dots * breath).astype(numpy.uint16), around)
@@ -118,6 +125,17 @@ class Nixie:
         seen = self._film.take(light)
         seen = seen * self._contrast.take(seen.max(axis=0)) + self._dither[place]
         self._picture[TOP:][place] = pack(seen.transpose(1, 2, 0))
+
+
+def _sign(text):
+    """A small glowing text for the black rows above the photos."""
+    larger = 4  # shrunk afterwards: that softens the edges
+    wire = Image.new("L", (SIZE * larger, TOP * larger))
+    middle = wire.width / 2, wire.height * 0.6  # not higher: the round glass is narrow there
+    ImageDraw.Draw(wire).text(middle, text, anchor="mm", font=ImageFont.load_default(size=16 * larger), fill=255)
+    glow = wire.filter(ImageFilter.GaussianBlur(2 * larger))
+    wire, glow = (numpy.asarray(image.resize((SIZE, TOP), Image.LANCZOS))[..., None] / 255 for image in (wire, glow))
+    return pack((wire * (240, 150, 40) + glow * (200, 55, 5)).clip(0, 255))
 
 
 def file_of(glass, tubes):

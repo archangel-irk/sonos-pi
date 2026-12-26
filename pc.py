@@ -9,11 +9,13 @@ of Windows, and a PC that is switched off is simply a connection that is not the
     cover     image                            base64 or null
     show      source                           "auto", "pc" or "sonos"
     pin       speaker                          the only Sonos speaker to show, null: the one that plays
-    settings  saver, saver_after, dark_after, options    see settings.py; only what is new is enough
+    settings  saver, saver_after, dark_after, options, controller    see settings.py; only what is new is enough
     try_out   saver                            show it for a minute, null: enough
     watch     on                               the window is open: send what is on our screen
     sound     samples                          what Spotify plays now, see _samples()
     log       text                             for our journal
+    journal                                    send it
+    restart                                    begin anew
     ping                                       every five seconds
 
     To the PC
@@ -22,20 +24,23 @@ of Windows, and a PC that is switched off is simply a connection that is not the
     refused
     volume    steps                            the knob was turned
     screen    source, manual, online, now, volume, muted, speaker, speakers, pinned
-    settings  saver, saver_after, dark_after, savers     with all their options, to choose from
+    settings  saver, saver_after, dark_after, savers, controller    with all options, to choose from
     films     films                            of the savers, by name: each a WebP in base64
     mirror    image                            a JPEG in base64, null: our screen is dark
     listen    on                               a saver moves with the music: send the sound
+    journal   text                             what we have printed lately
     look_for_update                            there is a new version of the program
     pong
 """
 import base64
 import socket
 import threading
+import time
 
 import numpy
 
 import covers
+import journal
 import savers
 from link import Link
 from savers import sound
@@ -51,10 +56,10 @@ LONGEST_MESSAGE = 4 * 1024 * 1024  # a cover is by far the largest
 
 
 class PcSource(Source):
-    def __init__(self, pairing, on_change, on_pick, on_pin, on_settings, on_try_out, on_watch):
-        """The last five are called when somebody uses the program on the PC:
+    def __init__(self, pairing, on_change, on_pick, on_pin, on_settings, on_try_out, on_watch, on_restart):
+        """The last six are called when somebody uses the program on the PC:
 
-        on_pick(source), on_pin(speaker), on_settings(values), on_try_out(saver), on_watch(on).
+        on_pick(source), on_pin(speaker), on_settings(values), on_try_out(saver), on_watch(on), on_restart().
         """
         super().__init__(on_change)
         self._pairing = pairing
@@ -63,6 +68,7 @@ class PcSource(Source):
         self._on_settings = on_settings
         self._on_try_out = on_try_out
         self._on_watch = on_watch
+        self._on_restart = on_restart
         self._said = None
         self._was_playing = None  # Spotify, when we heard of it last. None: we never did
         self._link = None       # the PC that is connected now
@@ -87,6 +93,11 @@ class PcSource(Source):
 
     def change_volume(self, steps):
         """Called from the knob's thread. The PC changes the volume and reports the new one."""
+        now = self._playback
+        changes = now.volume is not None and max(0, min(100, now.volume + steps)) != now.volume
+        if now.muted or changes:  # version 0.2.1 of the program answers only if the turn changed something
+            # First this, or the answer could be faster. While several turns wait, the oldest one counts.
+            self._update(asked_at=now.asked_at or time.monotonic())
         self._send(type="volume", steps=steps)
 
     def look_for_update(self):
@@ -145,7 +156,7 @@ class PcSource(Source):
                     self._link = None
             if was_the_pc:
                 self._on_watch(False)
-                self._update(online=False, playing=False)
+                self._update(online=False, playing=False, asked_at=0)
 
     def _let_in(self, link):
         """Return the name of the PC, or None if it may not talk to us."""
@@ -194,7 +205,7 @@ class PcSource(Source):
                 self._update(online=True)
             self._was_playing = playing
             self._update(online=running, playing=playing,
-                         volume=_percent(message["volume"]), muted=bool(message["muted"]))
+                         volume=_percent(message["volume"]), muted=bool(message["muted"]), asked_at=0)
         elif kind == "cover":
             image = message["image"]
             self._update(cover=covers.from_spotify(base64.b64decode(image)) if image else None)
@@ -209,7 +220,7 @@ class PcSource(Source):
             self._answer(link, "settings")
         elif kind == "try_out":
             saver = message["saver"]
-            if saver is None or saver in savers.NAMES:
+            if saver is None or saver in savers.CHOICES:
                 self._on_try_out(saver)
         elif kind == "watch":
             self._on_watch(bool(message["on"]))
@@ -217,6 +228,13 @@ class PcSource(Source):
             sound.put(_samples(message["samples"]))
         elif kind == "log":
             print("PC: {}".format(_printable(message["text"], 500)))
+        elif kind == "journal":
+            # It can take seconds, and until then nobody would read what the PC says about the volume.
+            threading.Thread(target=lambda: link.send(type="journal", text=journal.read()),
+                             name="journal", daemon=True).start()
+        elif kind == "restart":
+            print("The PC asks for a new start")
+            self._on_restart()
         elif kind == "ping":
             link.send(type="pong")
         # Anything else is from a newer program that knows more than we do.

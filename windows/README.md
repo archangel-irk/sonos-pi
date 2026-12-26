@@ -60,6 +60,7 @@ Start with `main.rs`, then follow a message from Spotify to the controller: `med
 | `link.rs` | the connection with the controller | errors as values, scoped threads that borrow |
 | `hotkey.rs` | two taps on the right Ctrl key | telling a tap from a shortcut, without seeing what is typed |
 | `films.rs` | the small films of the savers, on their way to the window | `Arc` and `Mutex` |
+| `journal.rs` | shows the journal of the controller in Notepad | files, starting another program |
 | `window.rs` | opens the window, closes it, puts it into its corner | one thread instead of a lock; events in the order in which they came |
 | `tray.rs` | the icon and the menu | a pure function from data to looks, as in React |
 | `autostart.rs` | "Start with Windows" | an iterator as a parameter |
@@ -96,7 +97,8 @@ of all states are in `src/pretend/controller.ts`.
 | `Segmented.tsx` | one of a few, side by side | a generic component, real radio buttons |
 | `SaverChoice.tsx` | the savers, trying them out | |
 | `SaverPreview.tsx` | the small film of a saver | a picture as an address (`data:`) |
-| `SaverOption.tsx` | a control for each kind of option | the interface comes from data, `Extract` |
+| `ControllerOptions.tsx` | what can be adjusted about the controller itself | the shortest component: data in, rows out |
+| `OptionRow.tsx` | a control for each kind of option | the interface comes from data, `Extract` |
 | `SaverTimes.tsx` | after how much silence | a `<select>` drawn by CSS (`row.css`) |
 | `Footer.tsx`, `VersionLine.tsx` | connection, start with Windows, version | |
 | `Updates.tsx` | the page of the updates | `<dialog>`: Escape, focus and the page behind it for free |

@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
 use crate::films::Cinema;
+use crate::journal;
 use crate::messages::{FromController, ToController};
 use crate::mirror::Mirror;
 use crate::settings::Settings;
@@ -182,6 +183,12 @@ fn receive(mut lines: BufReader<TcpStream>, parts: &Parts) -> Error {
             Ok(FromController::Settings(savers)) => parts.ui.change(|view| view.savers = Some(savers)),
             Ok(FromController::Mirror { image }) => parts.mirror.show(image),
             Ok(FromController::Films { films }) => parts.cinema.set(films),
+            Ok(FromController::Journal { text }) => {
+                if let Err(error) = journal::show(&parts.app, &text) {
+                    let _ =
+                        parts.controller.try_send(ToController::Log { text: format!("Journal: {error}") });
+                }
+            }
             Ok(FromController::Listen { on }) => {
                 let _ = parts.listen.send(on);
             }

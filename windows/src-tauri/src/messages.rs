@@ -52,6 +52,10 @@ pub enum ToController {
     Log {
         text: String,
     },
+    /// Send your journal.
+    Journal,
+    /// End, and start again.
+    Restart,
     Ping,
 }
 
@@ -74,6 +78,10 @@ pub enum FromController {
     },
     Films {
         films: Films,
+    },
+    /// The last lines of its journal, because somebody asked for them.
+    Journal {
+        text: String,
     },
     /// Whether to send the sound of Spotify, until the connection ends.
     Listen {
@@ -136,6 +144,9 @@ pub struct Savers {
     /// 0: never.
     pub dark_after: i32,
     pub savers: Vec<Saver>,
+    /// What can be adjusted about the controller itself, in the same form as the options of a saver.
+    #[serde(default)]
+    pub controller: Vec<Value>,
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq)]

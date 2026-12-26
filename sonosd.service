@@ -5,7 +5,8 @@ After=network-online.target multi-user.target
 [Service]
 Type=simple
 ExecStart=/home/konstantin/sonos-venv/bin/python /home/konstantin/sonos-pi/init.py
-Restart=on-failure
+# Always: the program on the PC can ask for a new start, and then this one ends without an error.
+Restart=always
 RestartSec=3
 User=konstantin
 Group=konstantin

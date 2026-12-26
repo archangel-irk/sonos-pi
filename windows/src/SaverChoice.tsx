@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { controller, type Savers, type Screen } from "./controller";
-import { SaverOption } from "./SaverOption";
+import { OptionRow } from "./OptionRow";
 import { SaverPreview } from "./SaverPreview";
 import { SaverTimes } from "./SaverTimes";
 import { useAhead } from "./useAhead";
@@ -58,7 +58,7 @@ export function SaverChoice({ savers, now }: { savers: Savers; now: Screen["now"
       {chosen && chosen.options.length > 0 && (
         <div className="saver-options" key={chosen.id} role="group" aria-label={`Options of ${chosen.title}`}>
           {chosen.options.map((option) => (
-            <SaverOption
+            <OptionRow
               key={option.id}
               option={option}
               onChange={(value) => {

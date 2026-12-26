@@ -154,6 +154,22 @@ class Light(unittest.TestCase):
         self.assertEqual(knob_light.brightness(14, 13), (knob_light.DIM, None))
 
 
+    def test_never_brighter_than_chosen_and_never_brighter_than_the_night(self):
+        lights = []
+        with mock.patch.object(volume_knob, "set_light", lambda *color: lights.append(max(color))):
+            self.addCleanup(knob_light.use, 100)
+            self.addCleanup(knob_light.dim, 100)
+            knob_light.show(50)
+            knob_light.start()
+            self.assertTrue(wait_until(lambda: lights and lights[-1] == knob_light.DIM))
+            for change, light in ((lambda: knob_light.use(50), 0.5), (lambda: knob_light.dim(30), 0.3),
+                                  (lambda: knob_light.dim(80), 0.5)):
+                change()
+                self.assertTrue(wait_until(lambda: math.isclose(lights[-1], light * knob_light.DIM)), lights[-1])
+            knob_light.wake()
+            self.assertTrue(wait_until(lambda: lights[-1] == 0.5))
+
+
 class Memory(unittest.TestCase):
     def test_saved_and_loaded(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -282,6 +298,21 @@ class Display(unittest.TestCase):
         self.assertEqual(self.saver.asked, sorted(self.saver.asked), "the saver just goes on")
         display.try_out(None)
         self.assertTrue(wait_until(lambda: panel._brightness == 100))
+
+    def test_at_night_nothing_is_brighter(self):
+        self.addCleanup(display.dim, 100)
+        self.minutes(brightness=30, saver="fake", saver_after=5, dark_after=0)
+        display.show(None, 10, False, "sonos", is_playing=True)
+        self.assertTrue(wait_until(lambda: panel._brightness == 100))
+        display.dim(40)
+        self.assertTrue(wait_until(lambda: panel._brightness == 40))
+        display.try_out("fake")
+        self.assertTrue(wait_until(lambda: panel._brightness == 30), "it is darker by itself")
+        display.dim(10)
+        self.assertTrue(wait_until(lambda: panel._brightness == 10))
+        display.turn_off()
+        display.try_out(None)
+        self.assertTrue(wait_until(self.dark))
 
     def test_a_new_option_goes_on_from_the_same_moment(self):
         rest = dict(saver=None, saver_after=5, dark_after=0)

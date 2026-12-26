@@ -9,8 +9,8 @@ import helpers  # noqa: F401 - it makes the program importable
 import numpy
 
 import savers
-from savers import deck, ear, nixie, scope, sound, spectrum, visualizer, warp
-from savers.options import Color, Many, One, Range
+from savers import air, deck, ear, nixie, scope, sound, spectrum, visualizer, warp
+from savers.options import Color, Many, One, Range, Switch
 from settings import Settings
 
 
@@ -20,6 +20,8 @@ def every_choice(option):
         return [option.min, option.max]
     if isinstance(option, Many):
         return [[], *([one] for one in option.choices)]
+    if isinstance(option, Switch):
+        return [False, True]
     return list(option.choices)
 
 
@@ -210,6 +212,20 @@ class NewDigit(unittest.TestCase):
                 digits.update(before for before, digit, share in clock._glowing)
             self.assertEqual(digits, seen)
             self.assertEqual(clock._glowing, [(1, 1, 1)] * 4)
+
+
+class Temperature(unittest.TestCase):
+    def test_it_glows_above_the_tubes_if_somebody_knows_it(self):
+        self.addCleanup(air.put, None)
+        clock, without = nixie.Nixie(), nixie.Nixie(warmth=False)
+        seen = []
+        for temperature in None, 23.4, 23.2, 24.0, None:
+            air.put(temperature)
+            seen.append(clock.frame(5)[:nixie.TOP].copy())
+            self.assertFalse(without.frame(5)[:nixie.TOP].any())
+        nothing, some, still, more, gone = seen
+        self.assertTrue(some.any() and (some == still).all() and (some != more).any())
+        self.assertFalse(nothing.any() or gone.any())
 
 
 class Options(unittest.TestCase):

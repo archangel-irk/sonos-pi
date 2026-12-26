@@ -21,6 +21,7 @@ mod commands;
 mod cover;
 mod films;
 mod hotkey;
+mod journal;
 mod link;
 mod media;
 mod messages;

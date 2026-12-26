@@ -8,13 +8,15 @@ speakers at home, and Spotify on a Windows PC.
   source lie over it.
 - After five minutes of silence a screen saver starts: falling glyphs, a campfire, a clock of nixie tubes, an
   oscilloscope, a spectrum analyser, the running wave of a DJ's deck, the dancing lights of the old music
-  players. After an hour the screen goes dark. All of it can be changed on the PC.
+  players. After an hour the screen goes dark. All of it can be changed on the PC, and "Random" takes another
+  saver every time.
 - The oscilloscope (its wave "Music"), the spectrum, the DJ deck and the visualizer move with the real sound
   of Spotify. If one of them is chosen, it comes while Spotify plays, too: five seconds after a new cover. A
   Sonos speaker gives nobody its sound, so there the cover stays.
-- For Sonos the number is dim while the speaker has not confirmed a turn for 0.3 seconds.
+- The number is dim while the speaker or the PC has not confirmed a turn for 0.3 seconds.
 - The light in the knob always shows the volume: red is silence, then green, cyan, blue, violet.
   It is bright while the knob is turned and dim the rest of the time.
+- At night the screen and the light can be darker: the hours and how dark are chosen on the PC.
 - Of the Sonos speakers it follows the one that was started last, or only the one that is pinned in
   the program on the PC.
 - Either source may be switched off: the controller waits for it and finds it again by itself.
@@ -44,13 +46,16 @@ Start with `init.py`, it is short and names every part. Then take any file, each
 | `display.py` | draws what the rules say | a thread with a condition, an even tempo for moving pictures |
 | `panel.py` | sends pictures to the round screen | one thread owns the device, sending only what changed |
 | `lamp.py` | how bright the round screen is | the chip's own pulse-width modulation |
+| `night.py` | when it is night, and how bright things may be then | hours that go past midnight |
 | `savers/` | the screen savers, start with `savers/__init__.py` | drawing with whole arrays (numpy) |
 | `savers/sound.py` | the sound of the PC, for the savers that move with it | two threads that meet without waiting |
+| `savers/air.py`, `thermometer.py` | the temperature of the room, for the clock | a number that may be missing |
 | `settings.py` | what was chosen on the PC | taking only what makes sense from outside |
 | `mirror.py` | shows the window on the PC what is on the round screen | working only while somebody looks |
 | `volume_knob.py` | reads turns, sets the LEDs | interrupts, a lock around a shared bus |
 | `colors.py` | the colour for a volume | the colour wheel (HSV) |
 | `knob_light.py` | how bright the light is and when | a small animation in a thread |
+| `journal.py` | the last lines of the journal, for the program on the PC | asking another program |
 | `memory.py` | remembers the volume and what played last through a power cut | sparing the SD card |
 
 Two things meet in one path when the knob is turned:
@@ -75,7 +80,8 @@ The program on the PC is in [windows/](windows/README.md), written in Rust.
   `pip install -r requirements-dev.txt`, then `python3 -m unittest discover tests`
 - One frame as a picture: `python3 volume_ring.py cover.jpg 35 frame.png`
 - A saver as a sheet of pictures or a film: `python3 -m savers.preview matrix sheet.png`. The films in
-  `savers/films/` are what the window on the PC shows of each saver.
+  `savers/films/` are what the window on the PC shows of each saver. After a new saver make the film of
+  "Random" again, it has a little of every one: `python3 -m savers.preview random savers/films/random.webp`.
 - `hardware_test.py`, on the Pi with `sonosd` stopped: the real screen and knob without a speaker.
 - `./deploy.sh` sends the last commit to the Pi, installs `requirements.txt` and restarts `sonosd`.
 

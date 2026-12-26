@@ -3,10 +3,13 @@ import json
 import pathlib
 import tempfile
 import unittest
+from dataclasses import replace
 from unittest import mock
 
-import helpers  # noqa: F401 - it makes the program importable
+from helpers import wait_until
 
+import night
+import savers
 import settings
 from schedule import COVER, COVER_FOR, DARK, NEVER, SAVER, Schedule
 from settings import Settings
@@ -132,6 +135,76 @@ class Rules(unittest.TestCase):
         self.assertEqual(self.schedule.at(2)[0], COVER)
 
 
+class ByLot(unittest.TestCase):
+    """The choice "Random"."""
+    def setUp(self):
+        self.schedule = Schedule(Settings(saver=savers.RANDOM, saver_after=5, dark_after=0))
+
+    def drawn(self, now):
+        what, saver, _ = self.schedule.at(now)
+        self.assertEqual(what, SAVER)
+        self.assertEqual(self.schedule.at(now + 1)[1], saver, "it stays as long as it is on the screen")
+        return saver
+
+    def after_each_turn_of_the_knob(self, turns=60):
+        seen = []
+        for turn in range(1, turns + 1):
+            now = turn * 10 * MINUTE
+            self.schedule.touch(now)
+            self.assertEqual(self.schedule.at(now)[0], COVER)
+            seen.append(self.drawn(now + COVER_FOR))
+        self.assertFalse(any(one == next_one for one, next_one in zip(seen, seen[1:])), seen)
+        return set(seen)
+
+    def test_in_silence_every_saver_has_its_turn(self):
+        self.schedule.show(0, is_playing=False)
+        self.assertEqual(self.after_each_turn_of_the_knob(200), set(savers.NAMES))
+
+    def test_with_music_only_those_that_move_with_it(self):
+        self.schedule.show(0, is_playing=True, is_heard=True)
+        self.assertEqual(self.after_each_turn_of_the_knob(), {"scope", "spectrum", "deck", "visualizer"})
+        self.schedule.settings = replace(self.schedule.settings, options={"scope": {"waves": ["beat"]}})
+        self.assertEqual(self.after_each_turn_of_the_knob(), {"spectrum", "deck", "visualizer"})
+        self.schedule.show(1, is_playing=True, is_heard=False)
+        self.assertEqual(self.schedule.at(9000 * MINUTE)[0], COVER, "a Sonos speaker")
+
+    def test_a_click_draws_another_one(self):
+        self.schedule.show(0, is_playing=True)
+        seen = []
+        for click in range(20):
+            self.schedule.try_out(click, savers.RANDOM)
+            seen.append(self.drawn(click))
+            self.schedule.news(click)  # the next track changes nothing
+            self.assertEqual(self.drawn(click), seen[-1])
+        self.assertFalse(any(one == next_one for one, next_one in zip(seen, seen[1:])), seen)
+
+
+class Night(unittest.TestCase):
+    def test_over_midnight_and_not(self):
+        self.assertEqual([hour for hour in range(24) if night.is_night(hour, 22, 6)], [0, 1, 2, 3, 4, 5, 22, 23])
+        self.assertEqual([hour for hour in range(24) if night.is_night(hour, 1, 4)], [1, 2, 3])
+
+    def test_told_when_it_begins_and_shown_by_day(self):
+        told, hour = [], 12
+        with (mock.patch.object(night, "LOOK_EVERY", 0.01), mock.patch.object(night, "SHOWN_FOR", 0.05),
+              mock.patch.object(night.time, "localtime", lambda: mock.Mock(tm_hour=hour))):
+            self.addCleanup(night.use, False, 0, 0, 100)
+            night.use(True, 23, 10, 30)
+            night.start(told.append)
+            self.assertTrue(wait_until(lambda: told == [100]))
+            hour = 23
+            self.assertTrue(wait_until(lambda: told == [100, 30]))
+            night.use(True, 23, 10, 50)
+            self.assertTrue(wait_until(lambda: told == [100, 30, 50]))
+            hour = 10
+            self.assertTrue(wait_until(lambda: told == [100, 30, 50, 100]))
+            night.show()
+            self.assertTrue(wait_until(lambda: told == [100, 30, 50, 100, 50, 100]), told)
+            night.use(False, 23, 10, 50)
+            night.show()
+            self.assertFalse(wait_until(lambda: len(told) > 6, seconds=0.1), "there is no night to be shown")
+
+
 class Choices(unittest.TestCase):
     def test_only_what_makes_sense(self):
         old = Settings()
@@ -142,12 +215,29 @@ class Choices(unittest.TestCase):
         self.assertEqual(old.changed({"speaker": "Bath"}).speaker, "Bath")
         self.assertIsNone(old.changed({"speaker": 7}).speaker)
 
+    def test_random_is_a_choice_and_not_a_saver(self):
+        self.assertEqual(Settings().changed({"saver": "random"}).saver, savers.RANDOM)
+        self.assertNotIn(savers.RANDOM, savers.NAMES)
+        self.assertEqual(Settings().described()["savers"][-1], {"id": "random", "title": "Random", "options": []})
+
+    def test_the_controller_itself(self):
+        def shown(chosen):
+            return [option["id"] for option in chosen.described()["controller"]]
+
+        day = Settings().changed({"controller": {"light": 40, "night": "yes", "night_ends": "13", "door": 1}})
+        self.assertEqual(day.controller, {"light": 40})
+        self.assertEqual(shown(day), ["light", "night"])
+        dark = day.changed({"controller": {"night": True, "night_begins": "0"}})
+        self.assertEqual(dark.of_controller(), {
+            "light": 40, "night": True, "night_begins": "0", "night_ends": "10", "night_brightness": 30})
+        self.assertEqual(shown(dark), list(dark.of_controller()))
+
     def test_saved_and_loaded(self):
         with tempfile.TemporaryDirectory() as folder:
             file = pathlib.Path(folder) / "settings.json"
             with mock.patch.object(settings, "_file", file):
                 self.assertEqual(settings.load(), Settings())
-                chosen = Settings(saver=None, saver_after=1, dark_after=0, speaker="Bath")
+                chosen = Settings(saver=None, saver_after=1, dark_after=0, speaker="Bath", controller={"night": True})
                 settings.save(chosen)
                 self.assertEqual(settings.load(), chosen)
                 file.write_text(json.dumps({"saver_after": "soon"}))

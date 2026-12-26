@@ -4,7 +4,7 @@ import { Check } from "./icons";
 import { Segmented } from "./Segmented";
 import { useAhead } from "./useAhead";
 import { useThrottled } from "./useThrottled";
-import "./SaverOption.css";
+import "./OptionRow.css";
 
 type Value = Option["value"];
 /** The option of one kind, for example Of<"range">. */
@@ -14,13 +14,14 @@ interface Props<Kind = Option["kind"]> {
   onChange: (value: Of<Kind>["value"]) => void;
 }
 
-/** One thing that can be adjusted about a saver. The controller says what it is, here is how it looks. */
-export function SaverOption({ option, onChange }: { option: Option; onChange: (value: Value) => void }) {
+/** One thing that can be adjusted. The controller says what it is, here is how it looks. */
+export function OptionRow({ option, onChange }: { option: Option; onChange: (value: Value) => void }) {
   switch (option.kind) {
     case "color": return <Colors option={option} onChange={onChange} />;
     case "one": return <One option={option} onChange={onChange} />;
     case "many": return <Many option={option} onChange={onChange} />;
     case "range": return <Range option={option} onChange={onChange} />;
+    case "switch": return <Switch option={option} onChange={onChange} />;
     default: return null; // a newer controller may have kinds that we do not know yet
   }
 }
@@ -126,6 +127,24 @@ function Range({ option, onChange }: Props<"range">) {
         />
         <output>{text}</output>
       </span>
+    </label>
+  );
+}
+
+function Switch({ option, onChange }: Props<"switch">) {
+  const [isOn, choose] = useAhead(option.value);
+  return (
+    <label className="row">
+      <span>{option.title}</span>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={isOn}
+        onChange={(event) => {
+          choose(event.target.checked);
+          onChange(event.target.checked);
+        }}
+      />
     </label>
   );
 }

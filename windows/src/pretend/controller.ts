@@ -106,6 +106,7 @@ function notConnected(link: View["link"]) {
 let hasCover = true;
 let track = 0;
 let end: ReturnType<typeof setTimeout> | undefined; // of a saver that is tried out
+let drawn = "fire"; // by lot, when "Random" is chosen
 let cover: { seed: number | null; pixels: ImageData } | null = null;
 let shown: ImageData | null = null; // the picture that the window has
 let tellView: (view: View) => void;
@@ -126,8 +127,9 @@ export const pretend: OtherSide = {
     python = startPython({
       onSettings(savers) {
         if (initial.savers) {
-          initial.savers = { ...initial.savers, savers: savers.savers }; // Python keeps it for the next state too
-          return change({ savers: view.savers && { ...view.savers, savers: savers.savers } });
+          const options = { savers: savers.savers, controller: savers.controller };
+          initial.savers = { ...initial.savers, ...options }; // Python keeps it for the next state too
+          return change({ savers: view.savers && { ...view.savers, ...options } });
         }
         initial.savers = savers;
         openState();
@@ -173,12 +175,13 @@ const COMMANDS: Record<string, (args: never) => void> = {
     change(screen({ pinned: speaker, speaker: speaker ?? "Sonos PC" }));
   },
   set_savers({ values }: { values: SaverChanges }) {
-    const { options: _, ...others } = values;
+    const { options: _options, controller: _controller, ...others } = values;
     change({ savers: { ...view.savers!, ...others } });
     python.change(values); // it answers with the new options
   },
   try_out({ saver }: { saver: string | null }) {
     clearTimeout(end);
+    if (saver === "random") drawn = another(drawn);
     change(screen({ now: saver ? "saver" : "cover" }));
     if (saver) end = setTimeout(() => change(screen({ now: "cover" })), TRY_OUT_FOR * 1000);
   },
@@ -208,6 +211,11 @@ const COMMANDS: Record<string, (args: never) => void> = {
   set_autostart: ({ on }: { on: boolean }) => change({ autostart: on }),
 };
 
+function another(saver: string) {
+  const others = view.savers!.savers.map(({ id }) => id).filter((id) => id !== "random" && id !== saver);
+  return others[Math.floor(Math.random() * others.length)]!;
+}
+
 function later(milliseconds: number, next: Partial<View>) {
   setTimeout(() => change(next), milliseconds);
 }
@@ -222,7 +230,9 @@ function mirrorTheScreen() {
   if (document.hidden) return; // nobody looks
   const { screen, savers, link } = view;
   if (link.state !== "connected" || !savers || !screen || screen.now === "dark") return show(null);
-  if (screen.now === "saver" && savers.saver) return python.saver(savers.saver, performance.now() / 1000);
+  if (screen.now === "saver" && savers.saver) {
+    return python.saver(savers.saver === "random" ? drawn : savers.saver, performance.now() / 1000);
+  }
 
   const seed = !hasCover ? null : screen.source === "sonos" ? 7 : track + 1;
   if (cover?.seed !== seed) {

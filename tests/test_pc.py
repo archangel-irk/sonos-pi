@@ -15,6 +15,7 @@ import numpy
 from PIL import Image
 
 import covers
+import journal
 import pairing
 import pc
 from savers import sound
@@ -55,9 +56,9 @@ class Connection(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         self.pairing = pairing.Pairing(on_question=lambda: None)
-        self.seen, self.picked, self.pinned, self.watched = [], [], [], []
+        self.seen, self.picked, self.pinned, self.watched, self.restarted = [], [], [], [], threading.Event()
         self.source = pc.PcSource(self.pairing, self.seen.append, self.picked.append, self.pinned.append,
-                                  self.picked.append, self.picked.append, self.watched.append)
+                                  self.picked.append, self.picked.append, self.watched.append, self.restarted.set)
         threading.Thread(target=self.source.run, args=(0,), daemon=True).start()
         self.assertTrue(wait_until(lambda: hasattr(self.source, "port")))
 
@@ -117,6 +118,38 @@ class Connection(unittest.TestCase):
         self.assertTrue(wait_until(lambda: not self.seen[-1].online))
         self.assertEqual(self.seen[-1].volume, 40)
 
+    def test_a_turn_waits_for_its_answer(self):
+        """While it does, the number on the screen gets dim."""
+        program = self.paired()
+        state = dict(type="state", running=True, playing=True, volume=40, muted=False)
+        program.send(**state)
+        self.assertTrue(wait_until(lambda: self.seen))
+        self.source.change_volume(1)
+        first = self.seen[-1].asked_at
+        self.source.change_volume(1)
+        self.assertEqual(self.seen[-1].asked_at, first, "the oldest turn counts")
+        self.assertGreater(first, 0)
+        program.send(**state)  # nothing has changed, but this is an answer too
+        self.assertTrue(wait_until(lambda: self.seen[-1].asked_at == 0))
+        program.send(**{**state, "volume": 100})
+        self.assertTrue(wait_until(lambda: self.seen[-1].volume == 100))
+        self.source.change_volume(1)
+        self.assertEqual(self.seen[-1].asked_at, 0, "it cannot get louder, so there may be no answer")
+        self.source.change_volume(-1)
+        self.assertGreater(self.seen[-1].asked_at, 0)
+        program.close()
+        self.assertTrue(wait_until(lambda: not self.seen[-1].online))
+        self.assertEqual(self.seen[-1].asked_at, 0)
+
+    def test_journal_and_restart(self):
+        program = self.paired()
+        with mock.patch.object(journal, "read", lambda: "one line\nand another"):
+            program.send(type="journal")
+            self.assertEqual(program.read(), {"type": "journal", "text": "one line\nand another"})
+        self.assertFalse(self.restarted.is_set())
+        program.send(type="restart")
+        self.assertTrue(self.restarted.wait(3))
+
     def test_only_music_that_was_started_now_counts_as_a_start(self):
         """The one that was started last gets the screen."""
         def started_at(program, running, playing, volume):
@@ -162,9 +195,10 @@ class Connection(unittest.TestCase):
         self.assertEqual(program.read(), answer, "nobody took the wish here, and the program sees that")
         program.send(type="try_out", saver="../../etc/passwd")
         program.send(type="try_out", saver="nixie")
+        program.send(type="try_out", saver="random")
         program.send(type="try_out", saver=None)
-        self.assertTrue(wait_until(lambda: len(self.picked) == 3))
-        self.assertEqual(self.picked, [wish, "nixie", None])
+        self.assertTrue(wait_until(lambda: len(self.picked) == 4))
+        self.assertEqual(self.picked, [wish, "nixie", "random", None])
 
     def test_mirror(self):
         self.assertFalse(self.source.show(b"nobody is there"))

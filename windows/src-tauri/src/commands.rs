@@ -88,6 +88,15 @@ pub fn previous_track(spotify: Spotify) {
     let _ = spotify.send(Command::Press(Button::Previous));
 }
 
+/// Only the menu has these two.
+pub fn show_journal(controller: Controller) {
+    let _ = controller.try_send(ToController::Journal);
+}
+
+pub fn restart_controller(controller: Controller) {
+    let _ = controller.try_send(ToController::Restart);
+}
+
 #[tauri::command]
 pub fn connect_now(link: State<ConnectNow>) {
     link.ask();

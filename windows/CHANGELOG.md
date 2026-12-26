@@ -4,8 +4,15 @@ The program shows this file on its page "Updates", and the lines of a new versio
 update. So it is written for the person who uses it: what can be seen or done now. One line for each
 thing, however long it is, and the newest version first.
 
-## 0.2.2
+## 0.3.0
 
+- "Random" among the screen savers: another one every time
+- Night mode: the controller's screen and the light in its knob are darker in the hours you choose
+- How bright the light in the knob is can be set, too
+- The nixie clock shows the temperature of the room; it can be switched off in the clock's settings
+- Hold the mouse over the icon next to the clock: it says what is playing and how loud
+- In the menu of that icon: restart the controller, and read its journal
+- The number on the controller is dim until Spotify has really changed the volume, as it is with Sonos
 - Much less work for Windows: the program asked it for something new several times a second, and it added up over the days
 - The keys of a browser, for example Ctrl+P to print, do nothing here with the Russian keyboard either
 

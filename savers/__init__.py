@@ -32,6 +32,9 @@ from savers.options import Range
 # The files, in the order of the window on the PC.
 NAMES = ("matrix", "fire", "nixie", "scope", "spectrum", "deck", "visualizer")
 
+RANDOM = "random"  # not a saver but a choice: another one each time, see schedule.py
+CHOICES = *NAMES, RANDOM
+
 BRIGHTNESS = Range("brightness", "Brightness", 100, min=10, max=100)
 
 

@@ -28,11 +28,12 @@ class _Frame:
     asked_at: float = 0
 
 
-_changed = threading.Condition()  # guards the four lines below and wakes the thread
+_changed = threading.Condition()  # guards the lines below and wakes the thread
 _schedule = Schedule(Settings())
 _frame = _Frame(None, None, False, None)  # what to draw when it is the cover's turn
 _ring = VolumeRing()                      # what lies over the cover while the volume changes
 _is_new = False
+_brightest = 100                          # percent, less at night
 
 _on_change = lambda what, needs_sound: None  # noqa: E731 - replaced by listen()
 
@@ -76,6 +77,13 @@ def use(settings):
         _schedule.settings = settings
 
 
+def dim(brightest):
+    """brightest: percent. The lamp never gets brighter than that."""
+    global _brightest
+    with _news():
+        _brightest = brightest
+
+
 def try_out(saver):
     """Show this saver now for a while. None: enough."""
     with _news() as now:
@@ -113,6 +121,7 @@ def _loop():
             what, saver, lasts = _schedule.at(now)
             settings = _schedule.settings
             has_sound = _schedule.has_sound
+            brightest = _brightest
             frame = _frame
         look_again = now + lasts
         needs_sound = False
@@ -139,7 +148,7 @@ def _loop():
                     # The window on the PC draws a ring of its own around this picture. Two would be odd.
                     panel.show(pixels.pack(image), seen=bare)
                     drawn = image
-            panel.light(brightness[what])
+            panel.light(min(brightness[what], brightest))
         except Exception as error:
             # A dead thread would leave the screen frozen until somebody notices.
             print("Display failed: {!r}".format(error))

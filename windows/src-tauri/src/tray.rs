@@ -20,11 +20,14 @@ pub struct Tray {
     icon: TrayIcon,
     /// One line for two things: the state of the connection, and a click to connect when it is lost.
     link: MenuItem<Wry>,
+    journal: MenuItem<Wry>,
+    restart: MenuItem<Wry>,
     sources: Vec<CheckMenuItem<Wry>>,
     autostart: CheckMenuItem<Wry>,
     version: MenuItem<Wry>,
     update: MenuItem<Wry>,
     drawn: Option<Look>,
+    tooltip: Option<String>,
 }
 
 impl Tray {
@@ -33,6 +36,8 @@ impl Tray {
         let nothing = None::<&str>; // no keyboard shortcut
         let open = MenuItem::with_id(app, "open", format!("Open {NAME}"), true, nothing)?;
         let link = MenuItem::with_id(app, "connect", "", false, nothing)?;
+        let journal = MenuItem::with_id(app, "journal", "Journal of the controller", false, nothing)?;
+        let restart = MenuItem::with_id(app, "restart", "Restart the controller", false, nothing)?;
         let shows = MenuItem::with_id(app, "shows", "Controller shows:", false, nothing)?;
         let mut sources = Vec::new();
         for (_, id) in SOURCES {
@@ -44,7 +49,7 @@ impl Tray {
         let quit = MenuItem::with_id(app, "quit", "Quit", true, nothing)?;
 
         let line = || PredefinedMenuItem::separator(app);
-        let menu = Menu::with_items(app, &[&open, &line()?, &link, &line()?, &shows])?;
+        let menu = Menu::with_items(app, &[&open, &line()?, &link, &journal, &restart, &line()?, &shows])?;
         for item in &sources {
             menu.append(item)?;
         }
@@ -77,12 +82,27 @@ impl Tray {
                 }
             })
             .build(app)?;
-        Ok(Tray { icon, link, sources, autostart, version, update, drawn: None })
+        Ok(Tray {
+            icon,
+            link,
+            journal,
+            restart,
+            sources,
+            autostart,
+            version,
+            update,
+            drawn: None,
+            tooltip: None,
+        })
     }
 
     /// Only if something about the menu is new: the `View` also changes with every step of the
     /// volume, and Windows would redraw the icon each time.
     pub fn draw(&mut self, view: &View) {
+        let tooltip = tooltip(view);
+        if self.tooltip.as_ref() != Some(&tooltip) && self.icon.set_tooltip(Some(&tooltip)).is_ok() {
+            self.tooltip = Some(tooltip);
+        }
         let look = Look::of(view);
         if self.drawn.as_ref() == Some(&look) {
             return;
@@ -100,9 +120,10 @@ impl Tray {
         } else {
             include_image!("icons/tray-off.png")
         }))?;
-        self.icon.set_tooltip(Some(format!("{NAME}: {}", look.link)))?;
         self.link.set_text(&look.link)?;
         self.link.set_enabled(look.can_connect)?;
+        self.journal.set_enabled(look.can_be_asked)?;
+        self.restart.set_enabled(look.can_be_asked)?;
         for (item, line) in self.sources.iter().zip(&look.sources) {
             item.set_text(&line.text)?;
             item.set_enabled(line.is_there)?;
@@ -125,6 +146,8 @@ fn clicked(app: &AppHandle, id: &str) {
     match id {
         "open" => app.state::<window::Handle>().open(),
         "connect" => commands::connect_now(app.state()),
+        "journal" => commands::show_journal(app.state()),
+        "restart" => commands::restart_controller(app.state()),
         "autostart" => {
             let ui = app.state::<Ui>();
             commands::set_autostart(!ui.view().autostart, app.clone(), ui);
@@ -146,10 +169,56 @@ fn clicked(app: &AppHandle, id: &str) {
     }
 }
 
+fn describe(link: &Link) -> &'static str {
+    match link {
+        Link::Looking => "Looking for the controller",
+        Link::Permission => "Turn the knob to the right to allow this PC",
+        Link::Connected => "Connected to the controller",
+        Link::Refused => "Not allowed by the controller. Connect now",
+        // The window says why. Here a long line would make the menu wide, and Windows leaves it so.
+        Link::Lost { .. } => "No controller. Connect now",
+    }
+}
+
+/// What the mouse finds over the icon: the music and how loud it is. It is about the same source as the
+/// screen of the controller.
+fn tooltip(view: &View) -> String {
+    let loud = |volume: Option<i32>, muted| match volume {
+        _ if muted => "muted".into(),
+        Some(volume) => format!("{volume} %"),
+        None => "no sound yet".into(),
+    };
+    match (&view.screen, &view.spotify) {
+        (None, _) => format!("{NAME}: {}", describe(&view.link)),
+        (Some(screen), _) if screen.source == Source::Sonos => {
+            format!("{}: {}", cut(&screen.speaker), loud(screen.volume, screen.muted))
+        }
+        (_, Some(spotify)) => {
+            let state = if spotify.playing { "Spotify" } else { "Spotify, paused" };
+            let volume = format!("{state}: {}", loud(spotify.volume, spotify.muted));
+            let mut lines = vec![cut(&spotify.title), cut(&spotify.artist), volume];
+            lines.retain(|line| !line.is_empty()); // a podcast may have no artist
+            lines.join("\n")
+        }
+        _ => NAME.into(),
+    }
+}
+
+/// Windows has room for 127 letters in all, and three lines have to share them.
+fn cut(text: &str) -> String {
+    const LONGEST: usize = 45;
+    if text.chars().count() <= LONGEST {
+        return text.into();
+    }
+    text.chars().take(LONGEST - 1).chain(['…']).collect()
+}
+
 /// Everything about the menu that can change.
 #[derive(PartialEq)]
 struct Look {
     is_connected: bool,
+    /// For its journal and a restart. An older controller knows neither, nor any options of its own.
+    can_be_asked: bool,
     link: String,
     can_connect: bool,
     /// In the order of `SOURCES`.
@@ -168,14 +237,6 @@ struct SourceLine {
 
 impl Look {
     fn of(view: &View) -> Self {
-        let (link, can_connect) = match &view.link {
-            Link::Looking => ("Looking for the controller".into(), false),
-            Link::Permission => ("Turn the knob to the right to allow this PC".into(), false),
-            Link::Connected => ("Connected to the controller".into(), false),
-            Link::Refused => ("Not allowed by the controller. Connect now".into(), true),
-            // The window says why. Here a long line would make the menu wide, and Windows leaves it so.
-            Link::Lost { .. } => ("No controller. Connect now".into(), true),
-        };
         let update = match &view.update {
             Update::Idle => String::new(),
             Update::Checking => ": looking for a newer one".into(),
@@ -188,8 +249,9 @@ impl Look {
         };
         Look {
             is_connected: view.link == Link::Connected,
-            link,
-            can_connect,
+            can_be_asked: view.savers.as_ref().is_some_and(|savers| !savers.controller.is_empty()),
+            link: describe(&view.link).into(),
+            can_connect: matches!(view.link, Link::Refused | Link::Lost { .. }),
             sources: SOURCES.map(|(source, _)| SourceLine::of(source, view)),
             autostart: view.autostart,
             version: format!("Version {}{update}", view.version),
