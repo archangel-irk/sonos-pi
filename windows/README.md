@@ -145,7 +145,8 @@ that we do not have, that is an alarm.
    advice. `./check.sh ui` does it for the window.
 2. Raise `version` in `src-tauri/Cargo.toml`, write into `CHANGELOG.md` what is new, commit.
 3. `./build.sh` makes the installer from this commit, which takes about six minutes, and hands it
-   to GitHub. There it is installed and started on a real Windows. Some minutes later the photograph
+   to GitHub. There a real Windows installs it as an update of the version
+   before, starts it and presses the hotkey. Some minutes later the photograph
    of that screen lies in `build/window.png`: look at it.
 4. `./release.sh` checks everything and shows what has changed since the last version: the commits,
    the libraries, the text for the window. Read it, because a signature cannot be taken back.
