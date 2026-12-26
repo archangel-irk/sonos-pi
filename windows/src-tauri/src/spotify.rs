@@ -9,7 +9,7 @@ use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::core::Result;
 
 use crate::cover::Cover;
-use crate::media::{Spotify, Track};
+use crate::media::{Players, Track};
 use crate::messages::{State, ToController};
 use crate::view::{self, Ui};
 use crate::volume::SpotifyVolume;
@@ -58,6 +58,7 @@ pub fn start(ui: Ui, commands: Receiver<Command>, controller: SyncSender<ToContr
 fn run(ui: &Ui, commands: &Receiver<Command>, controller: &SyncSender<ToController>) -> Result<()> {
     // SAFETY: each thread that uses COM says so first. A second time on one thread is harmless.
     unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok()?;
+    let mut players = Players::new()?;
     let mut volume = SpotifyVolume::default();
     let mut state = State::default();
     let mut reported: Option<State> = None;
@@ -83,7 +84,7 @@ fn run(ui: &Ui, commands: &Receiver<Command>, controller: &SyncSender<ToControll
                 Command::Turn(steps) => volume.change(steps)?,
                 Command::SetVolume(level) => volume.set(level)?,
                 Command::Press(button) => {
-                    press(button, controller);
+                    press(button, &mut players, controller);
                     look_closely_until = Instant::now() + LOOK_CLOSELY_FOR;
                 }
                 Command::ReportAgain => {
@@ -93,7 +94,7 @@ fn run(ui: &Ui, commands: &Receiver<Command>, controller: &SyncSender<ToControll
             }
         }
 
-        let spotify = Spotify::find()?;
+        let spotify = players.spotify()?;
         state.running = spotify.is_some();
         match &spotify {
             Some(spotify) => state.playing = spotify.is_playing()?.unwrap_or(state.playing),
@@ -130,8 +131,8 @@ fn run(ui: &Ui, commands: &Receiver<Command>, controller: &SyncSender<ToControll
 }
 
 /// A button that does not work is not worth starting again: say it, and that is all.
-fn press(button: Button, controller: &SyncSender<ToController>) {
-    let done = Spotify::find().and_then(|spotify| match (spotify, button) {
+fn press(button: Button, players: &mut Players, controller: &SyncSender<ToController>) {
+    let done = players.spotify().and_then(|spotify| match (spotify, button) {
         (None, _) => Ok(false),
         (Some(spotify), Button::PlayPause) => spotify.play_pause(),
         (Some(spotify), Button::Next) => spotify.next(),

@@ -38,7 +38,7 @@ function message({ link, screen, savers }: View): ReactNode {
       return <p>The controller does not answer</p>;
     case "connected":
       if (screen?.now === "dark") return <p>The controller is dark</p>;
-      if (!savers) return <p>This controller is too old to show its screen here</p>;
+      if (screen && !savers) return <p>This controller is too old to show its screen here</p>;
       return null; // the picture is on its way
   }
 }

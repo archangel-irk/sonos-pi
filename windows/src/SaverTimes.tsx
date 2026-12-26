@@ -19,7 +19,7 @@ export function SaverTimes({ savers, hasSaver }: { savers: Savers; hasSaver: boo
       <Minutes title="Controller goes dark after" value={dark_after} choices={DARK_AFTER}
         onChange={(minutes) => controller.setSavers({ dark_after: minutes })} />
       {hasSaver && isDarkFirst && (
-        <p className="caption">The controller goes dark first, so the saver never appears.</p>
+        <p className="caption">The controller goes dark first, so the saver never appears in silence.</p>
       )}
     </div>
   );

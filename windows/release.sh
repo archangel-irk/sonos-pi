@@ -116,7 +116,7 @@ print(json.dumps({
 PY
 
 git commit -q -m "Windows program $VERSION: signed, offered as an update" latest.json
-git push -q origin HEAD
+git push -q origin HEAD || die "$VERSION is signed and committed, but not offered yet. Run: git push origin HEAD"
 echo "Offered $VERSION: $URL"
 
 # So that nobody has to wait six hours: the controller tells the program to look now. First GitHub has

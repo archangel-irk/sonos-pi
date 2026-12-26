@@ -87,9 +87,11 @@ impl Tray {
         if self.drawn.as_ref() == Some(&look) {
             return;
         }
-        // An error means that the program is ending. There is nobody left to see the menu.
-        let _ = self.put_on_screen(&look);
-        self.drawn = Some(look);
+        // An error: the program is ending, or Windows has no taskbar at the moment, as after a crash of
+        // the Explorer. Then the next change tries again.
+        if self.put_on_screen(&look).is_ok() {
+            self.drawn = Some(look);
+        }
     }
 
     fn put_on_screen(&self, look: &Look) -> tauri::Result<()> {

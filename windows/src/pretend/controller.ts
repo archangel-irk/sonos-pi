@@ -125,7 +125,10 @@ export const pretend: OtherSide = {
     change(notConnected({ state: "looking" })); // until Python is loaded there is no controller
     python = startPython({
       onSettings(savers) {
-        if (initial.savers) return change({ savers: view.savers && { ...view.savers, savers: savers.savers } });
+        if (initial.savers) {
+          initial.savers = { ...initial.savers, savers: savers.savers }; // Python keeps it for the next state too
+          return change({ savers: view.savers && { ...view.savers, savers: savers.savers } });
+        }
         initial.savers = savers;
         openState();
         addEventListener("hashchange", openState);
@@ -163,7 +166,7 @@ function openState() {
 const COMMANDS: Record<string, (args: never) => void> = {
   open_page: ({ page }: { page: Page }) => change({ page }),
   show({ source }: { source: Source | "auto" }) {
-    const shown = source === "auto" ? "pc" : source;
+    const shown = source !== "auto" ? source : view.spotify ? "pc" : "sonos";
     change(screen({ manual: source !== "auto", source: shown, volume: shown === "sonos" ? 22 : view.spotify!.volume }));
   },
   pin_speaker({ speaker }: { speaker: string | null }) {

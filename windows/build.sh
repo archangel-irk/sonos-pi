@@ -24,9 +24,11 @@ WORK="$DEV/build"
 ! grep -q "\"version\": \"$VERSION\"" latest.json || die "$VERSION is offered already: raise it in Cargo.toml"
 grep -qx "## $VERSION" CHANGELOG.md || die "Say in CHANGELOG.md what is new in $VERSION"
 
+SOURCE="$(git rev-parse HEAD)"
+
 prepare_container
 inside / "rm -rf $WORK"  # nothing of an earlier build gets into this one
-git archive HEAD . | unpack_into "$WORK"
+git archive "$SOURCE" . | unpack_into "$WORK"
 
 echo "== Libraries, exactly those of the lock files, with their checksums"
 inside "$WORK" "npm ci && npm audit signatures && cd src-tauri && cargo fetch --locked --target $TARGET"
@@ -53,6 +55,9 @@ SHA256="$(sha256sum < "build/$FILE" | cut -d' ' -f1)"
 inside / "rm -rf $WORK"
 echo "build/$FILE, $(stat -c %s "build/$FILE") bytes, SHA-256 $SHA256"
 [ "${1:-}" != --local ] || exit 0
+
+# release.sh reads from the next commit what was built, so nothing may have come in between.
+git diff --quiet "$SOURCE" HEAD -- . || die "windows/ was changed while this was built: build again"
 
 # The branch "candidate" is a single commit without a parent that holds only the installer. The next
 # one replaces it, so the repository does not grow by a few megabytes with every version.

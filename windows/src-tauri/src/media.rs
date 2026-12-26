@@ -1,6 +1,8 @@
 //! What Spotify is playing, from the media controls of Windows: the panel with a cover that appears
 //! next to the volume slider. Spotify fills it in for Windows, and we read it there.
 
+use std::time::{Duration, Instant};
+
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session,
     GlobalSystemMediaTransportControlsSessionManager as Manager,
@@ -8,6 +10,9 @@ use windows::Media::Control::{
 };
 use windows::Storage::Streams::DataReader;
 use windows::core::Result;
+
+/// In case Windows no longer keeps our list up to date.
+const NEW_LIST_AFTER: Duration = Duration::from_secs(5 * 60);
 
 /// Bytes read at once.
 const PIECE: u32 = 64 * 1024;
@@ -18,17 +23,30 @@ pub struct Track {
     pub artist: String,
 }
 
-/// Spotify as it is at this moment. Do not keep it: ask `find()` again.
-pub struct Spotify(Session);
+/// All programs that play something.
+///
+/// Windows does not forget who asked for this list until that program ends, and every one costs it
+/// memory and time. So we ask once and then read the same list again and again.
+pub struct Players {
+    list: Manager,
+    asked_at: Instant,
+}
 
-impl Spotify {
+impl Players {
+    pub fn new() -> Result<Self> {
+        Ok(Players { list: Manager::RequestAsync()?.join()?, asked_at: Instant::now() })
+    }
+
     /// `None`: Spotify is closed, or has not played anything yet.
     ///
     /// Windows can also send a message when something changes, and a session can be kept. The first
     /// version did both: covers came very late, and music that went on after a long pause was not
-    /// noticed. A question costs about a millisecond, so we simply ask a few times a second.
-    pub fn find() -> Result<Option<Self>> {
-        for session in Manager::RequestAsync()?.join()?.GetSessions()? {
+    /// noticed. A look costs about a millisecond, so we simply look a few times a second.
+    pub fn spotify(&mut self) -> Result<Option<Spotify>> {
+        if self.asked_at.elapsed() > NEW_LIST_AFTER {
+            *self = Self::new()?;
+        }
+        for session in self.list.GetSessions()? {
             // "Spotify.exe" from spotify.com, "SpotifyAB.SpotifyMusic_...!Spotify" from the Store
             let program = session.SourceAppUserModelId()?.to_string().to_lowercase();
             if program.contains("spotify") {
@@ -37,7 +55,12 @@ impl Spotify {
         }
         Ok(None)
     }
+}
 
+/// Spotify as it is at this moment. Do not keep it: ask `Players` again.
+pub struct Spotify(Session);
+
+impl Spotify {
     /// `None`: between two tracks, it will be clear in a moment.
     pub fn is_playing(&self) -> Result<Option<bool>> {
         Ok(match self.0.GetPlaybackInfo()?.PlaybackStatus()? {

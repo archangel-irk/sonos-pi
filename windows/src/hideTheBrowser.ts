@@ -3,8 +3,9 @@ export function hideTheBrowser() {
   addEventListener("contextmenu", (event) => event.preventDefault());
 
   addEventListener("keydown", (event) => {
-    const isBrowserKey = ["F3", "F5", "F7"].includes(event.key)
-      || (event.ctrlKey && ["f", "g", "j", "o", "p", "r", "s", "u"].includes(event.key.toLowerCase()));
+    // The code is the place on the keyboard. The key would be another letter with a Russian layout.
+    const isBrowserKey = ["F3", "F5", "F7"].includes(event.code)
+      || (event.ctrlKey && /^Key[FGJOPRSU]$/.test(event.code));
     if (isBrowserKey) event.preventDefault();
   });
 }

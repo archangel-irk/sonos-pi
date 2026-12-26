@@ -4,6 +4,11 @@ The program shows this file on its page "Updates", and the lines of a new versio
 update. So it is written for the person who uses it: what can be seen or done now. One line for each
 thing, however long it is, and the newest version first.
 
+## 0.2.2
+
+- Much less work for Windows: the program asked it for something new several times a second, and it added up over the days
+- The keys of a browser, for example Ctrl+P to print, do nothing here with the Russian keyboard either
+
 ## 0.2.1
 
 - The controller moves with the music: the oscilloscope has a wave "Music", and it is the real sound of Spotify

@@ -23,8 +23,9 @@ use crate::view::{Page, Ui, View};
 type Controller<'a> = State<'a, SyncSender<ToController>>;
 type Spotify<'a> = State<'a, Sender<Command>>;
 
-// `try_send` and `send` fail when the controller is not connected or the program is ending. Then
-// there is nobody to do what was clicked, and the window already shows why.
+// Nobody looks at the errors of `try_send` and `send`: the program is ending, or too much waits already.
+// Without a connection a message waits in vain, `link.rs` throws it away at the next one. The window
+// already shows that there is no controller.
 
 #[tauri::command]
 pub fn get_view(ui: State<Ui>) -> View {
