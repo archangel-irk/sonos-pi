@@ -20,7 +20,9 @@ A saver knows nothing about the panel, so `python3 -m savers.preview fire` draws
 The panel shows sixty pictures a second. At 30 frames each one stays for exactly two of them. With 25
 some would stay for two and some for three, and an even movement would look uneven.
 """
+import base64
 import importlib
+import pathlib
 
 from savers.options import Range
 
@@ -34,6 +36,13 @@ def find(name):
     """Return the class of a saver. Its work begins only when somebody makes an object of it."""
     module = importlib.import_module("savers." + name)
     return getattr(module, name.capitalize())
+
+
+def films():
+    """For the window on the PC: small films of the savers, by name, as text. New ones are made with
+    preview.py."""
+    folder = pathlib.Path(__file__).with_name("films")
+    return {file.stem: base64.b64encode(file.read_bytes()).decode() for file in folder.glob("*.webp")}
 
 
 def options_of(name):

@@ -109,13 +109,22 @@ class NewDigit(unittest.TestCase):
         for change, seconds in ("soft", nixie.FADE), ("roll", nixie.ROLL):
             text = "19:59"
             clock = nixie.Nixie(change=change, now=lambda: time.strptime(text, "%H:%M"))
-            before = clock.frame(0).copy()
+            clock.frame(0)
+            before = clock.frame(4).copy()
             text = "20:00"
-            self.assertTrue((clock.frame(4) == before).all())  # nothing jumps, 4 is one breath of the dots
+            self.assertTrue((clock.frame(8) == before).all())  # nothing jumps, 4 is one breath of the dots
             for moment in seconds / 2, seconds - 1e-9, seconds:
-                clock.frame(4 + moment)
+                clock.frame(8 + moment)
             after = nixie.Nixie(now=lambda: time.strptime(text, "%H:%M"))
-            self.assertTrue((clock.frame(8) == after.frame(8)).all())
+            after.frame(0)
+            self.assertTrue((clock.frame(12) == after.frame(12)).all())
+
+    def test_a_new_clock_shows_how_its_digits_change(self):
+        for change in "soft", "roll":
+            clock = nixie.Nixie(change=change)
+            first, soon = clock.frame(0).copy(), clock.frame(nixie.PAUSE + nixie.FADE / 2).copy()
+            self.assertTrue((first != soon).any())
+            self.assertTrue((soon != clock.frame(4)).any())
 
 
 class Options(unittest.TestCase):

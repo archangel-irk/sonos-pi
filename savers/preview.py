@@ -2,7 +2,7 @@
 
     python3 -m savers.preview fire sheet.png        24 frames side by side, half a second apart
     python3 -m savers.preview fire sheet.png 0.04   the same, 0.04 seconds apart
-    python3 -m savers.preview fire film.webp        a film of 6 seconds
+    python3 -m savers.preview fire film.webp        a film of 6 seconds, as in savers/films/
     python3 -m savers.preview fire                  only how long one frame takes, best on the Pi
 """
 import sys
@@ -37,8 +37,10 @@ def sheet(saver, step):
 
 
 def film(saver, path, seconds=6):
-    frames = [as_seen(saver.frame(number / saver.FPS)) for number in range(seconds * saver.FPS)]
-    frames[0].save(path, save_all=True, append_images=frames[1:], duration=1000 // saver.FPS, loop=0, quality=80)
+    """Small and only every second picture: the window on the PC shows it as large as a coin."""
+    frames = [as_seen(saver.frame(number / saver.FPS)) for number in range(seconds * saver.FPS)][::2]
+    frames = [frame.resize((144, 144), Image.LANCZOS) for frame in frames]
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=2000 // saver.FPS, loop=0, quality=80)
 
 
 def measure(saver, frames=150):

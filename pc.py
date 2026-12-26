@@ -23,6 +23,7 @@ of Windows, and a PC that is switched off is simply a connection that is not the
     volume    steps                            the knob was turned
     screen    source, manual, online, now, volume, muted, speaker, speakers, pinned
     settings  saver, saver_after, dark_after, savers     with all their options, to choose from
+    films     films                            of the savers, by name: each a WebP in base64
     mirror    image                            a JPEG in base64, null: our screen is dark
     listen    on                               a saver moves with the music: send the sound
     look_for_update                            there is a new version of the program
@@ -98,7 +99,7 @@ class PcSource(Source):
             link.send(**message)
 
     def tell(self, kind, **fact):
-        """kind: "screen", "settings" or "listen". The program gets it also if it connects only later."""
+        """kind: "screen", "settings", "films" or "listen". The program gets it also if it connects only later."""
         with self._facts_lock:
             if fact == self._facts.get(kind):
                 return  # called for every step of the knob, and it is news only sometimes

@@ -15,6 +15,7 @@ import knob_light
 import memory
 import mirror
 import picture
+import savers
 import settings
 import volume_knob
 from chooser import AUTO, Chooser
@@ -132,6 +133,7 @@ try:
     mirror.start(sources["pc"].show)
     use_settings()
     source_picked(AUTO)  # nothing is known yet: the first state for the screen and for the PC
+    sources["pc"].tell("films", films=savers.films())
     volume_knob.listen(knob_turned)
     for name, source in sources.items():
         threading.Thread(target=source.run, name=name, daemon=True).start()
