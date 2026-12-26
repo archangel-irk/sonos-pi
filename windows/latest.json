@@ -1,14 +1,14 @@
 {
-  "version": "0.2.1",
-  "pub_date": "2026-12-26T00:41:50Z",
+  "version": "0.3.0",
+  "pub_date": "2026-12-26T12:42:26Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://raw.githubusercontent.com/archangel-irk/sonos-pi/downloads/Sonosc_0.2.1_x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNvbm9zYyAwLjIuMQpSVVRXZFB3a1FjWkdqdGk2S1dMelVBZVFhaHZEd1dSNVp4V1pZWFl4bDhENjkrS2JyczN1bFUzSTV2U3JiU2hYSkZIRzBORTd2UnlydnBSNCtHUFpnZkdicXBQYjZ6STF5UWs9CnRydXN0ZWQgY29tbWVudDogdGltZXN0YW1wOjE3OTgyNDU3MDcJdmVyc2lvbjowLjIuMQpDeS9XemxwZWloekhaUW5uL041ZVZaR0R2WjF0SGMxNE42YjdFVmczN2lHeDJqM3FRM3FnRi81YkwxOVNObVVNaUdmcWdxbE56TFVJUEplU0F4dWdBQT09Cg=="
+      "url": "https://raw.githubusercontent.com/archangel-irk/sonos-pi/downloads/Sonosc_0.3.0_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNvbm9zYyAwLjMuMApSVVRXZFB3a1FjWkdqaDlHN1Y0RnFtc1hzMGNFVWdXbGVjb3ZocWk2UEJUQU16KzkrZi9oYlcrVXA2M29nL0t6KzZDZEFrYWNjYjgvYyt3SXpSYlFPUFQ0QkN3aEJ3Z2NzUVE9CnRydXN0ZWQgY29tbWVudDogdGltZXN0YW1wOjE3OTgyODg5NDMJdmVyc2lvbjowLjMuMApUbmVxcVJtYU5aS0Nma3F6NU4xQjlzOCtoUnRPWk9rZ3p0VVJsSHpJb0tpWERNWlpWZzlvV2tNKy96T0lSOHBreW9aTFRQK2R5UUwyZjhBaktXaXpBdz09Cg=="
     }
   },
   "announcement": {
-    "text": "{\"version\": \"0.2.1\", \"url\": \"https://raw.githubusercontent.com/archangel-irk/sonos-pi/downloads/Sonosc_0.2.1_x64-setup.exe\", \"notes\": \"- The controller moves with the music: the oscilloscope has a wave \\\"Music\\\", and it is the real sound of Spotify\\n- A new screen saver, \\\"Spectrum\\\": bars that jump to the music, as on an old amplifier\\n- New looks for the nixie clock, with the hours or the minutes in front\\n- Two short taps on the right Ctrl key open this window, two more close it\\n- The program is called Sonos Controller now and has a new icon. It is still the same one, and all your settings stay\\n- The line for the Sonos speaker is always there, also when none or only one is switched on\\n- A new version is noticed at once, not only after hours\"}\n",
-    "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNvbm9zYyAwLjIuMQpSVVRXZFB3a1FjWkdqc2RCdjNzV2Z2VkhJSTQwNnRtZjQzSUR5RkR5N2tKUm9rclFmekdyeWhBVlZBYVorT1pQZ3g2c1cvSlA4b3pmaVNnMGFhc1VMYjM4TDgxYkpQdGlkQTA9CnRydXN0ZWQgY29tbWVudDogdGltZXN0YW1wOjE3OTgyNDU3MDcJdmVyc2lvbjowLjIuMQpzSEphSFB2bm4wcm5rdFA3aTQ1Y1VMejJja01pQVZmaFlnWDRFbThTbjBIK1lDRHQ3VHNJcUhEWE9WUytaWFdUQ3lSYnNjWWhJSEc5VDQ4UWpwczZDZz09Cg=="
+    "text": "{\"version\": \"0.3.0\", \"url\": \"https://raw.githubusercontent.com/archangel-irk/sonos-pi/downloads/Sonosc_0.3.0_x64-setup.exe\", \"notes\": \"- \\\"Random\\\" among the screen savers: another one every time\\n- Night mode: the controller's screen and the light in its knob are darker in the hours you choose\\n- How bright the light in the knob is can be set, too\\n- The nixie clock shows the temperature of the room; it can be switched off in the clock's settings\\n- Hold the mouse over the icon next to the clock: it says what is playing and how loud\\n- In the menu of that icon: restart the controller, and read its journal\\n- The number on the controller is dim until Spotify has really changed the volume, as it is with Sonos\\n- Much less work for Windows: the program asked it for something new several times a second, and it added up over the days\\n- The keys of a browser, for example Ctrl+P to print, do nothing here with the Russian keyboard either\"}\n",
+    "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNvbm9zYyAwLjMuMApSVVRXZFB3a1FjWkdqczM0RTl5c2JaVURETTkxUFY3blJKOWxyQzBTc1BvaHdnbkc2NVFkcXIydDI5NEdiYTNRbCt5dVoza3EzcEFsWWkzUGNFQXdwRWNUZnBsUHhqMktyZ2c9CnRydXN0ZWQgY29tbWVudDogdGltZXN0YW1wOjE3OTgyODg5NDMJdmVyc2lvbjowLjMuMApyU1BXaTNENkd6M21hV0hST0ZqV2YwMkFvZjdNdE1mUnp0VlhoTGUvRWtpcm9LcDVTWTdnbDkvWGVpS0VwMU9tSzZzaXFFWmNjRWVtMVpONjYzeGNDdz09Cg=="
   }
 }
