@@ -9,7 +9,7 @@ import helpers  # noqa: F401 - it makes the program importable
 import numpy
 
 import savers
-from savers import nixie, scope, sound, spectrum
+from savers import deck, nixie, scope, sound, spectrum
 from savers.options import Color, Many, One, Range
 from settings import Settings
 
@@ -102,6 +102,24 @@ class MovedByMusic(unittest.TestCase):
         for shape in "bars", "circle":
             picture = self.play(None, spectrum.Spectrum(shape=shape).frame)
             self.assertGreater(numpy.count_nonzero(picture), 1000)
+
+    def test_every_part_of_the_music_has_its_own_height_at_the_needle(self):
+        for hertz, loudest in (60, 0), (700, 1), (6000, 2):
+            newest = []
+            saver = deck.Deck()
+            with mock.patch.object(saver, "_columns", lambda heights: newest.append(heights) or 0):
+                self.play(tone(hertz, 0.1), saver.frame)
+            self.assertEqual(newest[-1].max(axis=1).argmax(), loudest, hertz)
+            self.assertGreater(newest[-1].max(), deck.HIGHEST / 2)
+
+    def test_the_deck_carries_its_wave_along(self):
+        saver = deck.Deck(speed="fast")
+        self.play(tone(60, 0.1), saver.frame, times=10)
+        before = saver._run.copy()
+        self.play(None, saver.frame, times=2)
+        self.assertTrue((saver._run[:, :-10] == before[:, 10:]).all())
+        self.assertGreater(numpy.count_nonzero(saver._run[8:, -20:-10]), 0)
+        self.assertEqual(numpy.count_nonzero(saver._run[30:, -10:]), 0)
 
 
 class NewDigit(unittest.TestCase):
