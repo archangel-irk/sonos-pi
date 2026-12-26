@@ -129,9 +129,23 @@ class MovedByMusic(unittest.TestCase):
             self.assertNotEqual(picture[needle], 0, (line, way))
 
 
+class AnotherOption(unittest.TestCase):
+    def test_what_was_on_the_screen_stays(self):
+        """The savers that are not here get their whole picture from the time."""
+        for name, changes in (("deck", [{"color": "fire"}, {"line": "upright"}, {"way": "apart"}, {"speed": "fast"}]),
+                              ("visualizer", [{"color": "lava"}, {"effect": "smoke"}, {"speed": 200}])):
+            for change in changes:
+                before, after = savers.find(name)(), savers.find(name)(**change)
+                with mock.patch.object(sound, "latest", lambda: tone(110, 0.3)):
+                    lit = [numpy.count_nonzero(before.frame(number / 30)) for number in range(90)][-1]
+                    after.go_on_from(before)
+                    self.assertGreater(numpy.count_nonzero(after.frame(3)), 0.6 * lit, change)
+
+
 class Visualizer(unittest.TestCase):
     def test_every_effect_moves_with_and_without_music(self):
-        for samples in tone(100, 0.3), None:
+        sound_of_a_pause = numpy.zeros(sound.SAMPLES)
+        for samples in tone(100, 0.3), None, sound_of_a_pause:
             for effect in visualizer.EFFECTS:
                 saver = visualizer.Visualizer(effect=effect)
                 with mock.patch.object(sound, "latest", lambda: samples):

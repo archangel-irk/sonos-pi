@@ -124,7 +124,7 @@ def _loop():
                 if film is None or film.name != saver:
                     film = _Film(saver, options)
                 elif film.options != options:
-                    film = _Film(saver, options, film.started)
+                    film = _Film(saver, options, film)
                 drawn = None
                 look_again = min(look_again, film.play())
             else:
@@ -156,12 +156,15 @@ class _Film:
     Each frame is drawn ahead of its time and then waits for its moment. If it were shown as soon as it
     is ready, a frame that took longer to draw would come late, and the eye sees such uneven steps as jerks.
     """
-    def __init__(self, name, options, started=None):
-        """started: go on from there, so a new colour does not begin with an empty screen."""
+    def __init__(self, name, options, before=None):
+        """before: the film of the same saver with other options. The new one goes on from there, so a new
+        colour does not begin with an empty screen."""
         self.name, self.options = name, options
         self._saver = savers.find(name)(**options)
         self._due = time.monotonic()
-        self.started = self._due if started is None else started
+        self.started = before.started if before else self._due
+        if before and hasattr(self._saver, "go_on_from"):
+            self._saver.go_on_from(before._saver)
         self._next = self._saver.frame(self._due - self.started)
 
     def play(self):

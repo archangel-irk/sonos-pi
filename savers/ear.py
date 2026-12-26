@@ -7,8 +7,10 @@ import numpy
 from savers import sound
 
 SMOOTH = numpy.ones(9) / 9        # a wave without its finest teeth is a line and not a brush
-DEEP = slice(1, 7)                # the tones of a bass drum in the transform, 23 to 164 Hz
+DEEP = slice(1, 7)                # the tones of a bass drum in the transform, 23 to 141 Hz
 LOUDER = 1.35                     # a beat is so much louder than what was before
+PAUSE = 1.0                       # seconds of silence until the calm wave takes over
+SILENT = numpy.zeros(sound.SAMPLES, numpy.float32)
 ONE_WAVE = numpy.linspace(0, 2 * math.pi, sound.SAMPLES)
 
 
@@ -24,10 +26,15 @@ class Ear:
         self._gain = sound.Gain()
         self._usual = 0.1         # how loud the deep tones are at other times
         self._beat = 0.0
+        self._heard_at = -PAUSE
 
     def listen(self, seconds):
         samples = sound.latest()
         if samples is None:
+            samples = SILENT
+        if numpy.abs(samples).max() > sound.QUIET:
+            self._heard_at = seconds
+        if seconds - self._heard_at >= PAUSE:
             return self._imagined(seconds)
         samples = self._gain.even(samples)
         deep = numpy.abs(numpy.fft.rfft(samples)[DEEP]).sum() / len(samples)

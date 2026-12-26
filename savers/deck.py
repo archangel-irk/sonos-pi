@@ -46,20 +46,26 @@ class Deck:
         self._is_upright, self._is_back, self._is_apart = line == "upright", way == "back", way == "apart"
         self._gain = sound.Gain()
         self._length = SIZE // 2 if self._is_apart else NEEDLE
-        self._run = numpy.zeros((SIZE // 2, self._length, 3), numpy.float32)
+        self._heights = numpy.zeros((3, SIZE), numpy.float32)  # of all columns, the newest is the last one
+        self._run = self._columns(self._heights[:, -self._length:])  # the same as a picture
         self._fade = numpy.linspace(0.35, 1, self._length, dtype=numpy.float32)[:, None] ** 0.8
 
     @staticmethod
     def wants_sound(options):
         return True
 
+    def go_on_from(self, before):
+        self._gain, self._heights = before._gain, before._heights
+        self._run = self._columns(self._heights[:, -self._length:])
+
     def frame(self, seconds):
         samples = sound.latest()
         heights = self._calm(seconds)
         if samples is not None:
             heights = numpy.maximum(heights, HIGHEST * self._loudness(samples))
-        self._run[:, :-self._step] = self._run[:, self._step:]
-        self._run[:, -self._step:] = self._columns(heights)
+        for all_columns, new in (self._heights, heights), (self._run, self._columns(heights)):
+            all_columns[:, :-self._step] = all_columns[:, self._step:]
+            all_columns[:, -self._step:] = new
         run = self._run * self._fade
         half = numpy.zeros((SIZE // 2, SIZE, 3), numpy.float32)
         half[:, :self._length] = run
@@ -89,7 +95,7 @@ class Deck:
     def _columns(self, heights):
         """The upper half of some columns, from the middle line upwards."""
         up = numpy.arange(SIZE // 2)[:, None]
-        columns = numpy.zeros((SIZE // 2, self._step, 3), numpy.float32)
+        columns = numpy.zeros((SIZE // 2, heights.shape[1], 3), numpy.float32)
         for height, colour in zip(heights, self._colours):  # what is in front covers what is behind
             is_there = (height - up).clip(0, 1)[:, :, None]
             columns += (colour - columns) * is_there

@@ -69,7 +69,8 @@ class Canvas:
         self.light = warp.moved(self.light)
 
     def draw(self, x, y, bright):
-        """Points. One that is between four pixels lights up all of them, so slow lines do not tremble."""
+        """Points. One that is between four pixels lights up all of them, so slow lines do not tremble.
+        bright: 0 to 255, more is cut off."""
         x, y = x.ravel() * CENTRE + CENTRE, y.ravel() * CENTRE + CENTRE
         is_inside = (x >= 0) & (y >= 0) & (x < SIZE - 1) & (y < SIZE - 1)
         bright = numpy.broadcast_to(bright, x.shape)[is_inside] * 1.6  # a point is thin, this makes up for it
@@ -80,4 +81,4 @@ class Canvas:
         for step, share in ((0, (1 - right_share) * (1 - lower_share)), (1, right_share * (1 - lower_share)),
                             (SIZE, (1 - right_share) * lower_share), (SIZE + 1, right_share * lower_share)):
             light = (bright * share).clip(0, BRIGHTEST).astype(numpy.uint16)
-            self.light[first + step] = numpy.maximum(self.light[first + step], light)
+            numpy.maximum.at(self.light, first + step, light)  # many points can lie in the same pixel

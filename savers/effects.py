@@ -2,7 +2,7 @@
 
     KEEP                    how much light is left from one picture to the next
     MOVES                   functions that return a movement, see warp.py. They take turns
-    points(time, heard)     what is new in this picture: x, y and how bright, 0 to 255
+    points(time, heard)     what is new in this picture: x, y and how bright, see Canvas.draw()
 
 time is in seconds, and runs faster or slower with the speed that was chosen. heard is a Heard of ear.py.
 """
@@ -39,7 +39,7 @@ class Tunnel:
 
 class Whirl:
     """The sound runs along the edge and is drawn into the middle, like water into a drain."""
-    KEEP = 0.995
+    KEEP = 0.992
     MOVES = (lambda: around(1.03, 0.07 * (1.2 - RADIUS)),
              lambda: around(1.025, -0.05),
              lambda: around(1.035 + 0.015 * numpy.cos(4 * ANGLE), 0.04))
@@ -93,7 +93,7 @@ class Sparks:
     KEEP = 0.955
     MOVES = (lambda: around(0.985, 0.012), lambda: around(0.985, -0.02 * (1 - RADIUS)))
     HANDFUL, HANDFULS = 70, 6
-    CLOSE = numpy.arange(3) / 60  # seconds: a spark is drawn three times, so that its trail has no holes
+    CLOSE = numpy.arange(4) / 60  # seconds. A spark is drawn four times: no holes in its trail at any speed
     PATIENCE = 1.3         # seconds without a beat until sparks fly nevertheless
     AIR = 0.45             # the air slows a spark down: so much of its speed is lost in a second
     WEIGHT = 0.3           # radii a second, each second: how fast it falls

@@ -15,6 +15,7 @@ from savers.warp import X, Y, Canvas, Warp
 
 SCENE = 10         # seconds until the next movement, or the next effect if all take turns
 COLOUR = 12        # seconds until the next colour
+EVEN = 0.35        # the faster, the fewer lines lie on the same way. So much brighter they are instead
 BLEND = 0.3        # the part of them in which one goes over into the other
 
 EFFECTS = {"tunnel": Tunnel, "whirl": Whirl, "kaleidoscope": Kaleidoscope, "smoke": Smoke, "sparks": Sparks}
@@ -46,8 +47,11 @@ class Visualizer:
         self._speed = speed / 100
         self._scenes = _scenes(effect)
         self._scene = None  # the number of the one that is running
-        self._ramps = [_ramp(stops) for name, stops in COLOURS.items() if color in ("all", name)]
+        self._ramps = [_ramp(stops, self._speed ** EVEN) for name, stops in COLOURS.items() if color in ("all", name)]
         self._ear, self._canvas = Ear(), Canvas()
+
+    def go_on_from(self, before):
+        self._ear, self._canvas = before._ear, before._canvas
 
     @staticmethod
     def wants_sound(options):
@@ -83,6 +87,7 @@ def _scenes(name):
             for number in range(rounds) for effect in effects]
 
 
-def _ramp(stops):
-    """The red, green and blue of every light from 0 to 255."""
-    return numpy.stack([numpy.interp(range(256), PLACES, channel) for channel in zip(*stops)], axis=-1)
+def _ramp(stops, more):
+    """The red, green and blue of every light from 0 to 255. With more = 2 it looks twice as bright."""
+    light = numpy.arange(256) * more
+    return numpy.stack([numpy.interp(light, PLACES, channel) for channel in zip(*stops)], axis=-1)

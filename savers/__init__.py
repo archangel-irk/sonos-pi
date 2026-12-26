@@ -11,6 +11,9 @@
         def frame(self, seconds):
             '''seconds: since the saver started. Return the picture, see pixels.py.'''
 
+A saver whose picture grows out of the ones before has a method go_on_from(before) as well. When an option is
+changed, the new object gets the old one there, and takes over what was on the screen.
+
 A saver that can move with the music asks for the sound with a method wants_sound(options), and takes it
 from sound.py.
 
@@ -40,7 +43,7 @@ def find(name):
 
 def films():
     """For the window on the PC: small films of the savers, by name, as text. New ones are made with
-    preview.py."""
+    preview.py, those of the savers that move with the music while an invented song played."""
     folder = pathlib.Path(__file__).with_name("films")
     return {file.stem: base64.b64encode(file.read_bytes()).decode() for file in folder.glob("*.webp")}
 
