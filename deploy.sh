@@ -44,7 +44,7 @@ fi
 sudo systemctl enable -q sonosd
 sudo systemctl restart sonosd
 sleep 5
-systemctl is-active sonosd
 journalctl -u sonosd -n 8 --no-pager -o cat
+systemctl is-active sonosd  # the last one: it ends the script if the program does not run
 PI
 echo "Deployed ${REV:0:7}"

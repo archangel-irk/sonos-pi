@@ -269,6 +269,25 @@ class Home(WithoutWaiting):
         self.home.pin(None)
         self.shows("Kitchen", 50)
 
+    def test_a_pinned_speaker_hears_of_a_new_track_from_its_leader(self):
+        FakeGroup(self.kitchen, self.bath)
+        with mock.patch.object(sonos, "CHECK_EVERY", 60), mock.patch.object(sonos.covers, "load", lambda url: url):
+            self.start(pinned="Bath")
+            self.shows("Bath", 40)
+            self.soon(lambda: self.kitchen.queue and self.bath.queue)
+            self.kitchen.art = "the next track"
+            self.kitchen.report()
+            self.soon(lambda: self.seen[-1].cover == "the next track")
+
+    def test_a_group_that_was_made_in_the_silence(self):
+        self.kitchen.state = "STOPPED"
+        self.start(played_last="Bath")
+        self.shows("Bath", 40)
+        group = FakeGroup(self.kitchen, self.bath)
+        self.shows("Bath", 50)
+        group.volume = 70  # with a phone
+        self.shows("Bath", 70)
+
     def test_the_leader_leaves_and_the_music_goes_on(self):
         self.bath.volume = 50  # nothing but the leader changes
         group = FakeGroup(self.kitchen, self.bath)

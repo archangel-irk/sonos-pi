@@ -40,7 +40,7 @@ _on_change = lambda what, needs_sound: None  # noqa: E731 - replaced by listen()
 def listen(on_change):
     """on_change(what, needs_sound) is called when the screen goes over to COVER, SAVER or DARK.
 
-    needs_sound: there is a saver that moves with the music, see savers/sound.py."""
+    needs_sound: there is a saver that moves with the music, and there is music, see savers/sound.py."""
     global _on_change
     _on_change = on_change
 
@@ -52,7 +52,7 @@ def show(cover, volume, muted, source, is_playing, asked_at=0):
     with _news() as now:
         _schedule.show(now, is_playing, is_heard=source == "pc")
         if frame != _frame:
-            _schedule.touch(now)  # there is something to see, also in the middle of a silence
+            _schedule.news(now)
             if replace(frame, cover=_frame.cover) != _frame:
                 _ring.appear(now)
             _frame = frame
@@ -60,8 +60,8 @@ def show(cover, volume, muted, source, is_playing, asked_at=0):
 
 def turn_off():
     """There is nothing to show: every source is switched off."""
-    with _news():
-        _schedule.nothing_to_show()
+    with _news() as now:
+        _schedule.nothing_to_show(now)
 
 
 def wake():
@@ -112,6 +112,7 @@ def _loop():
             now = time.monotonic()
             what, saver, lasts = _schedule.at(now)
             settings = _schedule.settings
+            has_sound = _schedule.has_sound
             frame = _frame
         look_again = now + lasts
         needs_sound = False
@@ -120,7 +121,7 @@ def _loop():
             if what == SAVER:
                 options = settings.options_of(saver)
                 brightness[SAVER] = options.pop(savers.BRIGHTNESS.id)
-                needs_sound = savers.wants_sound(saver, options)
+                needs_sound = has_sound and savers.wants_sound(saver, options)
                 if film is None or film.name != saver:
                     film = _Film(saver, options)
                 elif film.options != options:

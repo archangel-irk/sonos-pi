@@ -4,7 +4,10 @@
     - Spotify on the PC plays, and the chosen saver moves with the music: the cover for some seconds
       after a new track, then that saver. A Sonos speaker gives nobody its sound, so there it is the cover.
     - Silence: the cover, after some minutes the saver, later darkness.
-    - The knob is turned: the cover with the volume for some seconds, then what was there before.
+    - The knob is turned: the cover with the volume for some seconds, then what was there before; from
+      the dark, the saver until it is dark again.
+    - Something else is new, a volume from the phone or a PC that went to sleep: the cover for some
+      seconds too, but it does not put off the darkness.
     - A saver is tried out from the PC: that saver for a minute, even if music plays.
 
 Nobody calls this file when the time has come. at() says what is right now and how long it stays
@@ -25,26 +28,41 @@ class Schedule:
         self._is_there = False          # False: every source is switched off
         self._is_playing = False
         self._is_heard = False          # True: the sound of the music comes to us
-        self._silent_since = 0.0
-        self._touched_at = -NEVER
+        self._silent_since = None       # None: we just started and know nothing
+        self._touched_at = -NEVER       # by a person
+        self._news_at = -NEVER
         self._trying = None             # the saver that is tried out
         self._try_until = -NEVER
 
+    @property
+    def has_sound(self):
+        """Music plays, and we can get its sound."""
+        return self._is_playing and self._is_heard
+
     def show(self, now, is_playing, is_heard=False):
-        """There is a source, and something about it is new. is_heard: we can get its sound."""
-        if self._is_playing or not self._is_there:
-            self._silent_since = now    # if it is silent at all, the silence begins here
+        """There is a source. is_heard: we could get its sound."""
         if is_playing and not self._is_playing:
             self.touch(now)             # the music that was started now is more important
-        self._is_there, self._is_playing, self._is_heard = True, is_playing, is_heard
+        self._follow_silence(now, is_playing)
+        self._is_there, self._is_heard = True, is_heard
 
-    def nothing_to_show(self):
-        self._is_there = self._is_playing = False
+    def nothing_to_show(self, now):
+        self._follow_silence(now, is_playing=False)
+        self._is_there = False
+
+    def _follow_silence(self, now, is_playing):
+        if self._is_playing or self._silent_since is None:
+            self._silent_since = now    # if it is silent at all, the silence begins here
+        self._is_playing = is_playing
 
     def touch(self, now):
-        """The knob was turned, or there is something new to see."""
-        self._touched_at = now
+        """Somebody turned the knob, or chose what to see."""
+        self._touched_at = self._news_at = now
         self._try_until = -NEVER
+
+    def news(self, now):
+        """There is something new to see."""
+        self._news_at = now
 
     def try_out(self, now, saver):
         """saver: its name, or None: enough, show the cover."""
@@ -60,9 +78,9 @@ class Schedule:
         if not self._is_there:
             return DARK, None, NEVER
         saver = self.settings.saver
-        cover_until = self._touched_at + COVER_FOR
+        cover_until = self._news_at + COVER_FOR
         if self._is_playing:
-            if not (self._is_heard and saver and savers.wants_sound(saver, self.settings.options_of(saver))):
+            if not (self.has_sound and saver and savers.wants_sound(saver, self.settings.options_of(saver))):
                 return COVER, None, NEVER
             if now < cover_until:
                 return COVER, None, cover_until - now

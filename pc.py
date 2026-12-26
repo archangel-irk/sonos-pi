@@ -14,7 +14,7 @@ of Windows, and a PC that is switched off is simply a connection that is not the
     watch     on                               the window is open: send what is on our screen
     sound     samples                          what Spotify plays now, see _samples()
     log       text                             for our journal
-    ping                                       every ten seconds
+    ping                                       every five seconds
 
     To the PC
     welcome   token                            a new one, or null: the old one is good
@@ -64,6 +64,7 @@ class PcSource(Source):
         self._on_try_out = on_try_out
         self._on_watch = on_watch
         self._said = None
+        self._was_playing = None  # Spotify, when we heard of it last. None: we never did
         self._link = None       # the PC that is connected now
         self._facts = {}        # what the PC should know about us: {"screen": {...}, "settings": {...}}
         self._facts_lock = threading.Lock()  # guards the two lines above
@@ -178,15 +179,21 @@ class PcSource(Source):
             for kind, fact in self._facts.items():
                 link.send(type=kind, **fact)
         if old is not None:
+            self._on_watch(False)  # its window was perhaps closed since; an open one says so next
             old.drop()
 
     def _handle(self, link, message):
         kind = message["type"]
         if kind == "state":
             running = bool(message["running"])
-            self._say("Spotify " + ("is playing" if running and message["playing"] else
-                                    "is paused" if running else "is closed"))
-            self._update(online=running, playing=running and bool(message["playing"]),
+            playing = running and bool(message["playing"])
+            self._say("Spotify " + ("is playing" if playing else "is paused" if running else "is closed"))
+            if playing and self._was_playing is False:
+                # It was closed or paused, so somebody started this music just now. source.py knows that
+                # only of a player that was online before.
+                self._update(online=True)
+            self._was_playing = playing
+            self._update(online=running, playing=playing,
                          volume=_percent(message["volume"]), muted=bool(message["muted"]))
         elif kind == "cover":
             image = message["image"]

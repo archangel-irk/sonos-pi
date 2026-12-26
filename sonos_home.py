@@ -93,6 +93,9 @@ class SonosHome:
     def _changed(self, name, playback):
         with self._lock:
             self._playbacks[name] = playback
+            if name != self.pinned and self.pinned in self._speakers:
+                # It may be in the same group, and there only the leader hears of a new track.
+                self._speakers[self.pinned].look_again()
             # The leader is chosen for its whole group, the others in it do not take part.
             self._chooser.update(name, replace(playback, playing=playback.playing and playback.leads))
             self._report()

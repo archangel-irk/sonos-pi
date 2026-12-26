@@ -34,7 +34,7 @@ class Rules(unittest.TestCase):
         self.schedule.show(0, is_playing=True, is_heard=True)
         self.assertEqual(self.schedule.at(0), (COVER, None, COVER_FOR))
         self.assertEqual(self.schedule.at(COVER_FOR), (SAVER, "spectrum", NEVER))
-        self.schedule.touch(60)  # the knob, or the next track
+        self.schedule.news(60)  # the next track
         self.assertEqual(self.schedule.at(60 + COVER_FOR - 1), (COVER, None, 1))
         self.assertEqual(self.schedule.at(60 + COVER_FOR)[0], SAVER)
         self.schedule.show(80, is_playing=False, is_heard=True)
@@ -67,6 +67,26 @@ class Rules(unittest.TestCase):
         self.assertEqual(self.at(91)[0], SAVER)
         self.assertEqual(self.at(150), (DARK, NEVER))
 
+    def test_what_nobody_touched_does_not_put_off_the_darkness(self):
+        self.schedule.show(0, is_playing=False)
+        self.schedule.news(50 * MINUTE)  # the PC went to sleep, and now it is the cover of a speaker
+        self.assertEqual(self.at(50), (COVER, COVER_FOR / 60))
+        self.assertEqual(self.at(59)[0], SAVER)
+        self.assertEqual(self.at(60), (DARK, NEVER))
+        self.schedule.news(70 * MINUTE)
+        self.assertEqual(self.at(70), (COVER, COVER_FOR / 60))
+        self.assertEqual(self.at(71), (DARK, NEVER))
+
+    def test_the_network_was_gone(self):
+        self.schedule.show(0, is_playing=False)
+        self.schedule.nothing_to_show(90 * MINUTE)
+        self.schedule.show(91 * MINUTE, is_playing=False)
+        self.assertEqual(self.at(91), (DARK, NEVER), "it is still the same silence")
+        self.schedule.show(100 * MINUTE, is_playing=True)
+        self.schedule.nothing_to_show(200 * MINUTE)
+        self.schedule.show(201 * MINUTE, is_playing=False)
+        self.assertEqual(self.at(201), (COVER, 4), "the music ended with the network")
+
     def test_no_saver(self):
         self.schedule.settings = Settings(saver=None, dark_after=30)
         self.schedule.show(0, is_playing=False)
@@ -92,7 +112,8 @@ class Rules(unittest.TestCase):
         self.assertEqual(self.at(1), (DARK, NEVER))
         self.schedule.show(2 * MINUTE, is_playing=True)
         self.schedule.try_out(2 * MINUTE, "nixie")
-        self.schedule.show(2 * MINUTE + 1, is_playing=True)  # the next track does not end it
+        self.schedule.show(2 * MINUTE + 1, is_playing=True)
+        self.schedule.news(2 * MINUTE + 1)  # the next track does not end it
         self.assertEqual(self.schedule.at(2 * MINUTE + 1)[0], SAVER)
         self.schedule.touch(2 * MINUTE + 2)
         self.assertEqual(self.schedule.at(2 * MINUTE + 2)[0], COVER)

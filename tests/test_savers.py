@@ -131,7 +131,7 @@ class MovedByMusic(unittest.TestCase):
 
 class AnotherOption(unittest.TestCase):
     def test_what_was_on_the_screen_stays(self):
-        """The savers that are not here get their whole picture from the time."""
+        """The savers that are not here begin anew."""
         for name, changes in (("deck", [{"color": "fire"}, {"line": "upright"}, {"way": "apart"}, {"speed": "fast"}]),
                               ("visualizer", [{"color": "lava"}, {"effect": "smoke"}, {"speed": 200}])):
             for change in changes:
@@ -159,9 +159,10 @@ class Visualizer(unittest.TestCase):
         full = numpy.full(warp.SIZE ** 2, warp.BRIGHTEST, numpy.uint16)
         for effect in visualizer.EFFECTS.values():
             for move in effect.MOVES:
-                light = warp.Warp(*move(), 1).moved(full)
-                self.assertLessEqual(light.max(), warp.BRIGHTEST)
-                self.assertGreater(light.max(), warp.BRIGHTEST - 2)
+                across, down = move()
+                light = warp.Warp(across, down, 1).moved(full)
+                inside = numpy.hypot(across, down).ravel() <= 1
+                self.assertGreater(light[inside].min(), warp.BRIGHTEST - 2, "too much light begins again at 0")
         shrunk = warp.Warp(*warp.around(1.1, 0), 1).moved(full)
         self.assertFalse(shrunk[warp.RADIUS.ravel() > 0.92].any())
 

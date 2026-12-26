@@ -49,6 +49,7 @@ def source_changed(name, playback):
 
 
 def source_picked(name):
+    display.try_out(None)  # whoever chooses what the cover shows wants to see the cover
     with lock:
         chooser.pick(name)
         refresh()
@@ -59,11 +60,13 @@ def speaker_pinned(name):
     sonos = sources["sonos"]
     if name is None or name in sonos.names:
         remember_wishes(speaker=name)
+        display.try_out(None)
         # Without the lock here: pin() ends in source_changed(), and that one takes it.
         sonos.pin(name)
 
 
 def question_changed():
+    display.try_out(None)  # a saver would hide the question
     with lock:
         refresh()
 
@@ -78,6 +81,10 @@ def screen_changed(what, needs_sound):
 
 def settings_picked(values):
     remember_wishes(**values)
+    # Whoever changes a saver wants to see it. First this and then the new values: so a saver that is on
+    # the screen just goes on, even if the new values would end it.
+    for saver in values.get("options", {}).keys() & set(savers.NAMES):
+        display.try_out(saver)
     use_settings()
 
 

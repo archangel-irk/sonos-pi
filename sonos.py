@@ -125,7 +125,7 @@ class SonosSpeaker(Source):
         leader = group.coordinator if group and group.coordinator else device
         state = leader.get_current_transport_info()["current_transport_state"]
         facts = {"online": True, "playing": state in ("PLAYING", "TRANSITIONING"), "leads": leader is device}
-        if self.whole_group and leader is not device:
+        if self.whole_group and leader is not device and facts["playing"]:
             self._update(**facts)  # the leader is shown for all of them, nobody needs to know more
             return
         cover_url = leader.get_current_track_info()["album_art"]

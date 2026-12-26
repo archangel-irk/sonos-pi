@@ -103,7 +103,7 @@ class Connection(unittest.TestCase):
         with mock.patch.object(pairing, "TOO_EARLY", 60):
             self.connect().hello()
             self.answer(+1)
-            self.assertEqual(self.pairing.asking, "TEST-PC")
+            self.assertFalse(wait_until(lambda: self.pairing.asking is None, seconds=0.1), "it still asks")
 
     def test_state_and_knob(self):
         program = self.paired()
@@ -116,6 +116,22 @@ class Connection(unittest.TestCase):
         program.close()
         self.assertTrue(wait_until(lambda: not self.seen[-1].online))
         self.assertEqual(self.seen[-1].volume, 40)
+
+    def test_only_music_that_was_started_now_counts_as_a_start(self):
+        """The one that was started last gets the screen."""
+        def started_at(program, running, playing, volume):
+            program.send(type="state", running=running, playing=playing, volume=volume, muted=False)
+            self.assertTrue(wait_until(lambda: self.seen and self.seen[-1].volume == volume))
+            return self.seen[-1].started_at
+
+        program = self.paired()
+        self.assertEqual(started_at(program, True, True, 1), 0, "it played before we were started")
+        started_at(program, False, False, 2)
+        opened = started_at(program, True, True, 3)
+        self.assertGreater(opened, 0)
+        program.close()
+        self.assertTrue(wait_until(lambda: not self.seen[-1].online))
+        self.assertEqual(started_at(self.paired(), True, True, 4), opened, "it went on while the PC was away")
 
     def test_screen_and_choice(self):
         screen = {"type": "screen", "source": "sonos", "manual": False, "online": ["sonos"], "speaker": "Test"}
@@ -218,8 +234,12 @@ class Connection(unittest.TestCase):
             self.assertIsNone(stranger.read())
 
     def test_newest_connection_wins(self):
-        old, new = self.paired(), self.paired()
+        old = self.paired()
+        old.send(type="watch", on=True)
+        self.assertTrue(wait_until(lambda: self.watched == [True]))
+        new = self.paired()
         self.assertIsNone(old.read())
+        self.assertEqual(self.watched, [True, False], "the new one did not say that its window is open")
         new.send(type="state", running=True, playing=False, volume=None, muted=False)
         self.assertTrue(wait_until(lambda: self.seen and self.seen[-1].online))
 

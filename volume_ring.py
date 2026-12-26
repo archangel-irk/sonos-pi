@@ -55,6 +55,8 @@ class VolumeRing:
         """Return the picture, and in how many seconds the next one is due. asked_at: see playback.py."""
         cover = cover or NO_COVER
         passed, self._drawn_at = min(now - self._drawn_at, 0.05), now
+        if now > self._until + GOES_IN:
+            self._strength = 0  # a saver came before the ring had faded, and now the cover is back
         if now < self._until:
             self._strength = min(1, self._strength + passed / COMES_IN)
         else:

@@ -88,6 +88,13 @@ class Ring(unittest.TestCase):
         self.assertFalse(seen[-1])
         self.assertEqual(sum(a != b for a, b in zip(seen, seen[1:])), 1, "it goes once and stays away")
 
+    def test_it_does_not_come_back_after_a_saver(self):
+        self.ring.appear(10)
+        for frame in range(30):
+            self.ring.draw(self.cover, 30, False, "sonos", 10 + frame / 30)
+        # Now a saver is on the screen for a minute, and nobody draws the ring.
+        self.assertEqual(self.ring.draw(self.cover, 30, False, "sonos", 71), (self.cover, math.inf))
+
     def test_it_shows_the_volume_at_once(self):
         """Only its light comes softly. Nothing runs up from 0, and the hand is quick."""
         def ticks(image):
@@ -187,10 +194,8 @@ class Knob(unittest.TestCase):
 
 class FakeSaver:
     FPS = 50
-    started = 0
 
     def __init__(self):
-        FakeSaver.started += 1
         self.asked = []
 
     def frame(self, seconds):
@@ -252,8 +257,11 @@ class Display(unittest.TestCase):
             self.assertTrue(wait_until(lambda: len(self.told) == 4))
             display.show(None, 10, False, "sonos", is_playing=True)
             self.assertTrue(wait_until(lambda: len(self.told) == 5))
-        self.assertEqual(self.told, ["cover", "saver", "cover", "saver", "cover"])
-        self.assertEqual(self.needed_sound, [False, True, False, True, False])
+            display.show(None, 10, False, "pc", is_playing=False)
+            display.try_out("fake")
+            self.assertTrue(wait_until(lambda: len(self.told) == 6))
+        self.assertEqual(self.told, ["cover", "saver", "cover", "saver", "cover", "saver"])
+        self.assertEqual(self.needed_sound, [False, True, False, True, False, False], "a silence has no sound")
 
     def test_frames_come_in_even_steps(self):
         display.try_out("fake")
@@ -268,11 +276,10 @@ class Display(unittest.TestCase):
         self.assertTrue(wait_until(lambda: panel._brightness == 100))
         display.try_out("fake")
         self.assertTrue(wait_until(lambda: panel._brightness == 30))
-        before = FakeSaver.started
         self.minutes(brightness=20, saver="fake", saver_after=5, dark_after=0)
         self.assertTrue(wait_until(lambda: panel._brightness == 20))
         fake_lamp.shine.assert_called_with(20)
-        self.assertEqual(FakeSaver.started, before, "the saver just goes on")
+        self.assertEqual(self.saver.asked, sorted(self.saver.asked), "the saver just goes on")
         display.try_out(None)
         self.assertTrue(wait_until(lambda: panel._brightness == 100))
 
