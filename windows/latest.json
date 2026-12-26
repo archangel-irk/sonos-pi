@@ -1,14 +1,14 @@
 {
-  "version": "0.2.0",
-  "pub_date": "2026-12-25T23:32:33Z",
+  "version": "0.2.1",
+  "pub_date": "2026-12-26T00:41:50Z",
   "platforms": {
     "windows-x86_64": {
-      "url": "https://raw.githubusercontent.com/archangel-irk/sonos-pi/downloads/Sonosc_0.2.0_x64-setup.exe",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNvbm9zYyAwLjIuMApSVVRXZFB3a1FjWkdqaFROT3dQTFg5RklXalZSWWlKekRTM3dTTjFxWUhwOThpWXN2ZU8vNWpjMzUzNjFwbHErdDNJRFhuSHVCY25EVVRQZ1Nsa0ZsaUwrRkRESWZmeVppd3M9CnRydXN0ZWQgY29tbWVudDogdGltZXN0YW1wOjE3OTgyNDE1NTEJdmVyc2lvbjowLjIuMApDUzlrY3k2bWdMOGhiMld2NnBpaFA1KzkvUDlBUnBkS0NHQ0FtQ3pIZHF1Sy9wNW5oUFVwL1JmUGpJZE1CNWEyRS9PNWRGS0hIVldPREVhVlhNWDJCZz09Cg=="
+      "url": "https://raw.githubusercontent.com/archangel-irk/sonos-pi/downloads/Sonosc_0.2.1_x64-setup.exe",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNvbm9zYyAwLjIuMQpSVVRXZFB3a1FjWkdqdGk2S1dMelVBZVFhaHZEd1dSNVp4V1pZWFl4bDhENjkrS2JyczN1bFUzSTV2U3JiU2hYSkZIRzBORTd2UnlydnBSNCtHUFpnZkdicXBQYjZ6STF5UWs9CnRydXN0ZWQgY29tbWVudDogdGltZXN0YW1wOjE3OTgyNDU3MDcJdmVyc2lvbjowLjIuMQpDeS9XemxwZWloekhaUW5uL041ZVZaR0R2WjF0SGMxNE42YjdFVmczN2lHeDJqM3FRM3FnRi81YkwxOVNObVVNaUdmcWdxbE56TFVJUEplU0F4dWdBQT09Cg=="
     }
   },
   "announcement": {
-    "text": "{\"version\": \"0.2.0\", \"url\": \"https://raw.githubusercontent.com/archangel-irk/sonos-pi/downloads/Sonosc_0.2.0_x64-setup.exe\", \"notes\": \"- A window, with a click on the icon next to the clock: the controller's screen live, the volume as a ring around it, and the buttons of Spotify\\n- Choose what the controller shows: Spotify, Sonos or what was started last, and which of the Sonos speakers\\n- Choose a screen saver for the controller and set it up; a click shows it there at once\\n- Updates have a page of their own, and none is installed any more without your click\\n- The controller follows smoothly when the volume is changed in Spotify or in the mixer of Windows\"}\n",
-    "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNvbm9zYyAwLjIuMApSVVRXZFB3a1FjWkdqdjFQSEZmcTFzdEt4eGRtMmptL1FHdUt2RU5kR3Rhc21FYkE4b0F0TGZlcUQwc3I4VStTQ2dVMkkyazI3U2FSOEJQblZDVzY2c0pkOFNLUFZRVlpHUWM9CnRydXN0ZWQgY29tbWVudDogdGltZXN0YW1wOjE3OTgyNDE1NTEJdmVyc2lvbjowLjIuMApZY3J1Q29lZmgrWkRDKzlpVzVpdHVweEZIN3dHby9OZ3ZFVFgyd0Jnck5jSHkzaDNzOG53Sm92c1dJNng4YlBtT1VFY1R2Vys0VGxyUzRhRWJlUnBBZz09Cg=="
+    "text": "{\"version\": \"0.2.1\", \"url\": \"https://raw.githubusercontent.com/archangel-irk/sonos-pi/downloads/Sonosc_0.2.1_x64-setup.exe\", \"notes\": \"- The controller moves with the music: the oscilloscope has a wave \\\"Music\\\", and it is the real sound of Spotify\\n- A new screen saver, \\\"Spectrum\\\": bars that jump to the music, as on an old amplifier\\n- New looks for the nixie clock, with the hours or the minutes in front\\n- Two short taps on the right Ctrl key open this window, two more close it\\n- The program is called Sonos Controller now and has a new icon. It is still the same one, and all your settings stay\\n- The line for the Sonos speaker is always there, also when none or only one is switched on\\n- A new version is noticed at once, not only after hours\"}\n",
+    "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNvbm9zYyAwLjIuMQpSVVRXZFB3a1FjWkdqc2RCdjNzV2Z2VkhJSTQwNnRtZjQzSUR5RkR5N2tKUm9rclFmekdyeWhBVlZBYVorT1pQZ3g2c1cvSlA4b3pmaVNnMGFhc1VMYjM4TDgxYkpQdGlkQTA9CnRydXN0ZWQgY29tbWVudDogdGltZXN0YW1wOjE3OTgyNDU3MDcJdmVyc2lvbjowLjIuMQpzSEphSFB2bm4wcm5rdFA3aTQ1Y1VMejJja01pQVZmaFlnWDRFbThTbjBIK1lDRHQ3VHNJcUhEWE9WUytaWFdUQ3lSYnNjWWhJSEc5VDQ4UWpwczZDZz09Cg=="
   }
 }
