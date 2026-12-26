@@ -9,7 +9,7 @@ import helpers  # noqa: F401 - it makes the program importable
 import numpy
 
 import savers
-from savers import deck, nixie, scope, sound, spectrum
+from savers import deck, ear, nixie, scope, sound, spectrum, visualizer, warp
 from savers.options import Color, Many, One, Range
 from settings import Settings
 
@@ -127,6 +127,47 @@ class MovedByMusic(unittest.TestCase):
                                   ("upright", "on", (far, 0)), ("upright", "back", (deck.NEEDLE, 0))):
             picture = deck.Deck(line=line, way=way).frame(0)
             self.assertNotEqual(picture[needle], 0, (line, way))
+
+
+class Visualizer(unittest.TestCase):
+    def test_every_effect_moves_with_and_without_music(self):
+        for samples in tone(100, 0.3), None:
+            for effect in visualizer.EFFECTS:
+                saver = visualizer.Visualizer(effect=effect)
+                with mock.patch.object(sound, "latest", lambda: samples):
+                    first, second = (saver.frame(number / 30).copy() for number in range(2))
+                    for number in range(2, 30):
+                        saver.frame(number / 30)
+                self.assertGreater(numpy.count_nonzero(first != second), 100, effect)
+                self.assertGreater(numpy.count_nonzero(saver._canvas.light), 3000, effect)
+
+    def test_light_never_overflows_and_the_edge_is_round(self):
+        full = numpy.full(warp.SIZE ** 2, warp.BRIGHTEST, numpy.uint16)
+        for effect in visualizer.EFFECTS.values():
+            for move in effect.MOVES:
+                light = warp.Warp(*move(), 1).moved(full)
+                self.assertLessEqual(light.max(), warp.BRIGHTEST)
+                self.assertGreater(light.max(), warp.BRIGHTEST - 2)
+        shrunk = warp.Warp(*warp.around(1.1, 0), 1).moved(full)
+        self.assertFalse(shrunk[warp.RADIUS.ravel() > 0.92].any())
+
+    def test_all_effects_take_turns(self):
+        saver = visualizer.Visualizer()
+        seen = []
+        for scene in range(len(visualizer.EFFECTS)):
+            saver.frame(scene * visualizer.SCENE)
+            seen.append(type(saver._effect))
+        self.assertEqual(seen, list(visualizer.EFFECTS.values()))
+
+    def test_the_beat_is_heard_once(self):
+        listener = ear.Ear()
+        beats = []
+        for number in range(90):
+            samples = tone(60, 0.5 if number % 15 < 3 else 0.02)
+            with mock.patch.object(sound, "latest", lambda: samples):
+                if listener.listen(number / 30).is_new_beat:
+                    beats.append(number)
+        self.assertEqual(beats[-4:], [30, 45, 60, 75])
 
 
 class NewDigit(unittest.TestCase):

@@ -46,7 +46,9 @@ class One(_Option):
 
 
 class Color(_Option):
-    """One of several colours. choices: {id: (title, "#rrggbb")}, the first one is the default."""
+    """One of several colours. choices: {id: (title, "#rrggbb")}, the first one is the default.
+
+    Instead of a colour it can be a gradient as in CSS, for a choice that has many colours."""
 
     def __init__(self, id, title, choices):
         super().__init__(id, title, next(iter(choices)))

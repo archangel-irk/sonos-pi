@@ -7,11 +7,11 @@ speakers at home, and Spotify on a Windows PC.
 - The screen shows the cover. While the volume changes, a ring of ticks, the number and an icon of the
   source lie over it.
 - After five minutes of silence a screen saver starts: falling glyphs, a campfire, a clock of nixie tubes, an
-  oscilloscope, a spectrum analyser, the running wave of a DJ's deck. After an hour the screen goes dark.
-  All of it can be changed on the PC.
-- The oscilloscope (its wave "Music"), the spectrum and the DJ deck move with the real sound of Spotify. If
-  one of them is chosen, it comes while Spotify plays, too: five seconds after a new cover. A Sonos speaker
-  gives nobody its sound, so there the cover stays.
+  oscilloscope, a spectrum analyser, the running wave of a DJ's deck, the dancing lights of the old music
+  players. After an hour the screen goes dark. All of it can be changed on the PC.
+- The oscilloscope (its wave "Music"), the spectrum, the DJ deck and the visualizer move with the real sound
+  of Spotify. If one of them is chosen, it comes while Spotify plays, too: five seconds after a new cover. A
+  Sonos speaker gives nobody its sound, so there the cover stays.
 - For Sonos the number is dim while the speaker has not confirmed a turn for 0.3 seconds.
 - The light in the knob always shows the volume: red is silence, then green, cyan, blue, violet.
   It is bright while the knob is turned and dim the rest of the time.
@@ -62,7 +62,7 @@ Two things meet in one path when the knob is turned:
 The sound goes the other way. The program on the PC sends it only while a saver needs it:
 
     display -> init.screen_changed -> pc.py: "listen"
-    pc.py: "sound" -> savers/sound.py <- savers/scope.py, savers/spectrum.py, savers/deck.py
+    pc.py: "sound" -> savers/sound.py <- savers/scope.py, savers/spectrum.py, savers/deck.py, savers/ear.py
 
 The program on the PC is in [windows/](windows/README.md), written in Rust.
 
