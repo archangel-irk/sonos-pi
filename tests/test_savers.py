@@ -121,6 +121,13 @@ class MovedByMusic(unittest.TestCase):
         self.assertGreater(numpy.count_nonzero(saver._run[8:, -20:-10]), 0)
         self.assertEqual(numpy.count_nonzero(saver._run[30:, -10:]), 0)
 
+    def test_the_needle_of_the_deck_stands_where_the_music_comes_from(self):
+        far = deck.SIZE - 1 - deck.NEEDLE
+        for line, way, needle in (("across", "on", (0, deck.NEEDLE)), ("across", "back", (0, far)),
+                                  ("upright", "on", (far, 0)), ("upright", "back", (deck.NEEDLE, 0))):
+            picture = deck.Deck(line=line, way=way).frame(0)
+            self.assertNotEqual(picture[needle], 0, (line, way))
+
 
 class NewDigit(unittest.TestCase):
     def test_from_the_first_moment_to_the_last(self):

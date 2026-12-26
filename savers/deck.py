@@ -10,7 +10,7 @@ from savers import sound
 from savers.options import Color, One
 from savers.pixels import SIZE, pack
 
-NEEDLE = 196         # the column of the needle, when the music runs to the left
+NEEDLE = 196         # the column of the needle, unless the music runs both ways
 NEEDLE_COLOUR = 255, 40, 30
 NEW = 800            # samples that are new in a picture: a thirtieth of a second
 AFTER = 100          # samples at the end of a piece that are not used: a filter makes mistakes at the edges
@@ -34,14 +34,16 @@ class Deck:
     OPTIONS = (
         Color("color", "Color", {"classic": ("Blue and orange", "#0046ff"), "neon": ("Neon", "#ff006e"),
                                  "fire": ("Fire", "#ff7800"), "green": ("Green", "#1ed23c")}),
-        One("way", "Music runs", {"left": "To the left", "apart": "From the middle"}),
+        One("line", "Wave", {"across": "Across", "upright": "Upright"}),
+        One("way", "Music runs", {"on": "Forward", "back": "Back", "apart": "Both ways"}),
         One("speed", "Speed", {"slow": "Slow", "normal": "Normal", "fast": "Fast"}, "normal"),
     )
     FPS = 30
 
-    def __init__(self, color="classic", way="left", speed="normal"):
+    def __init__(self, color="classic", line="across", way="on", speed="normal"):
         self._colours = numpy.array(COLOURS[color], numpy.float32)
-        self._step, self._is_apart = SPEEDS[speed], way == "apart"
+        self._step = SPEEDS[speed]
+        self._is_upright, self._is_back, self._is_apart = line == "upright", way == "back", way == "apart"
         self._gain = sound.Gain()
         self._length = SIZE // 2 if self._is_apart else NEEDLE
         self._run = numpy.zeros((SIZE // 2, self._length, 3), numpy.float32)
@@ -65,7 +67,13 @@ class Deck:
             half[:, SIZE // 2:] = run[:, ::-1]
         else:
             half[:, NEEDLE:NEEDLE + 2] = NEEDLE_COLOUR
-        return pack(numpy.concatenate((half[::-1], half)))
+        return self._turned(pack(numpy.concatenate((half[::-1], half))))
+
+    def _turned(self, picture):
+        """The wave is always drawn from the right to the left. Across it runs so, upright it falls."""
+        if self._is_upright != self._is_back:
+            picture = picture[:, ::-1]
+        return numpy.ascontiguousarray(picture.T if self._is_upright else picture)
 
     def _calm(self, seconds):
         moments = seconds + numpy.arange(self._step) / self._step / self.FPS
