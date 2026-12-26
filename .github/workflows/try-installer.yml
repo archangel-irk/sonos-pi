@@ -8,7 +8,9 @@ name: Try the installer
 on:
   push:
     branches: [main]
-    paths: [windows/candidate.json] # build.sh writes it: version, address and SHA-256 of the installer
+    paths:
+      - windows/candidate.json # build.sh writes it: version, address and SHA-256 of the installer
+      - .github/workflows/try-installer.yml
 
 # No job may do anything in this repository, unless it says below what it needs.
 permissions: {}
@@ -29,16 +31,33 @@ jobs:
           $sha256 = (Get-FileHash setup.exe -Algorithm SHA256).Hash
           if ($sha256 -ne $candidate.sha256) { throw "This is not the file that was built at home: $sha256" }
 
-      # "/P" means passive: it asks nothing and only shows its progress. An update does it in the same
-      # way, see "installMode" in tauri.conf.json.
-      - name: Install it
+      # "/P" means passive: it asks nothing and only shows its progress. The program updates itself with
+      # the same words, see "installMode" in tauri.conf.json.
+      - name: Install the version that is offered now, and then this one as its update
         run: |
-          $setup = Start-Process "$PWD/setup.exe" -ArgumentList /P -Wait -PassThru
-          if ($setup.ExitCode -ne 0) { throw "The installer ended with code $($setup.ExitCode)" }
+          $files = "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/windows"
+          $offered = Invoke-RestMethod "$files/latest.json"
+          Invoke-WebRequest $offered.platforms."windows-x86_64".url -OutFile offered.exe
+          function Install($file, $words) {
+            $setup = Start-Process "$PWD/$file" -ArgumentList $words -Wait -PassThru
+            if ($setup.ExitCode -ne 0) { throw "$file ended with code $($setup.ExitCode)" }
+          }
+          Install offered.exe /P
+          Install setup.exe /P, /UPDATE
           Get-ChildItem "$env:LOCALAPPDATA/Sonosc"
-          # The installer gives the shortcuts another name, see installer.nsh.
-          $shortcut = Join-Path ([Environment]::GetFolderPath("Programs")) "Sonos Controller.lnk"
-          if (-not (Test-Path $shortcut)) { throw "It is not in the start menu as Sonos Controller" }
+
+      # An update must not leave a second program beside the first, see installer.nsh.
+      - name: Is there one program, with the right name and version?
+        run: |
+          $candidate = Invoke-RestMethod "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/windows/candidate.json"
+          $programs = @(Get-ItemProperty "HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/*" |
+            Where-Object DisplayName -like "Sonos*" | ForEach-Object { "$($_.DisplayName) $($_.DisplayVersion)" })
+          $shortcuts = @("Programs", "Desktop" | ForEach-Object {
+            Get-ChildItem ([Environment]::GetFolderPath($_)) -Filter "Sonos*.lnk" }).FullName
+          $programs + $shortcuts
+          if ("$programs" -ne "Sonos Controller $($candidate.version)") { throw "The list of installed programs is wrong" }
+          if (-not ($shortcuts -like "*Programs*")) { throw "It is not in the start menu" }
+          if ($shortcuts -notlike "*Sonos Controller.lnk") { throw "A shortcut has the old name" }
 
       - name: Start the program and take a photograph of the screen
         run: |
@@ -48,13 +67,18 @@ jobs:
           public static extern IntPtr FindWindow(IntPtr anyClass, string title);
           [DllImport("user32.dll")]
           public static extern bool IsWindowVisible(IntPtr window);
+          [DllImport("user32.dll")]
+          public static extern IntPtr GetForegroundWindow();
+          [DllImport("user32.dll")]
+          public static extern void keybd_event(byte key, byte scanCode, uint flags, UIntPtr extra);
           '@
+          function Find-Window { [Sonosc.User32]::FindWindow([IntPtr]::Zero, "Sonos Controller") }
 
           $program = Start-Process "$env:LOCALAPPDATA/Sonosc/sonosc.exe" -PassThru -RedirectStandardError errors.txt
           $isOpen = $false
           for ($second = 0; $second -lt 30 -and -not $isOpen -and -not $program.HasExited; $second++) {
             Start-Sleep 1
-            $isOpen = [Sonosc.User32]::IsWindowVisible([Sonosc.User32]::FindWindow([IntPtr]::Zero, "Sonos Controller"))
+            $isOpen = [Sonosc.User32]::IsWindowVisible((Find-Window))
           }
           Start-Sleep 15  # the page needs a moment, and a crash may come later too
 
@@ -66,6 +90,22 @@ jobs:
           Get-Content errors.txt
           if ($program.HasExited) { throw "The program ended by itself, with code $($program.ExitCode)" }
           if (-not $isOpen) { throw "The program runs, but its window did not open within 30 seconds" }
+
+          # Two taps on the right Ctrl key close the window, two more open it in front of all others.
+          function Test-InFront { (Find-Window) -ne 0 -and (Find-Window) -eq [Sonosc.User32]::GetForegroundWindow() }
+          function Send-TwoTaps {
+            foreach ($flags in 1, 3, 1, 3) { # down, up, down, up
+              [Sonosc.User32]::keybd_event(0xA3, 0x1D, $flags, [UIntPtr]::Zero)
+              Start-Sleep -Milliseconds 80
+            }
+            Start-Sleep 5
+          }
+          if (-not (Test-InFront)) { throw "The window is not in front after the start" }
+          Send-TwoTaps
+          if ((Find-Window) -ne 0) { throw "Two taps on the right Ctrl key did not close the window" }
+          Send-TwoTaps
+          if (-not (Test-InFront)) { throw "Two taps on the right Ctrl key did not bring the window to the front" }
+          if ($program.HasExited) { throw "The program ended when its window was closed" }
           $program.Kill()
 
       # Actions of others are named by the id of a commit: a version like "v7" can be moved to other
